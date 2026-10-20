@@ -1,0 +1,14 @@
+# deps
+node_modules
+
+# segredos e dados reais
+.env
+.env.*
+!.env.example
+*.db
+*.csv
+
+# builds e gerados
+dist
+coverage
+**/src/generated
