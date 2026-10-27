@@ -7,20 +7,23 @@ Aplicativo pessoal para controlar o dia a dia por voz e por tela: **finanças** 
 Objetivo de carreira: este é o projeto central do portfólio do Samuel para conseguir um novo emprego como desenvolvedor. O código deve ser limpo, testado e documentado, e a arquitetura deve permitir novas áreas (notas, hábitos, saúde etc.) sem reescrever o núcleo.
 
 Frase de referência (critério de aceite do MVP):
+
 > "Jarvis, cadastre um gasto no cartão do Banco do Brasil de Uber para casa, 10,98, hoje, responsável eu."
 
-O roteiro de execução, com critério de "pronto" por passo, está em `PASSO-A-PASSO.md`.
+O roteiro de execução, com critério de "pronto" por passo, está em `passo-a-passo.md`.
 
 ## Como trabalhamos (leia antes de qualquer tarefa)
 
 O Samuel está construindo isto passo a passo para aprender. **Regra de ouro: o Claude Code só faz o que o Samuel já domina e é repetitivo.**
 
 **Pode gerar** (o Samuel lê cada arquivo antes de commitar):
+
 - Boilerplate de Fastify, Prisma, Docker Compose, ESLint/Prettier e configuração do Vitest.
 - Rotas CRUD sem regra de negócio, autenticação JWT, workflows de CI, Dockerfile, OpenAPI.
 - Componentes de UI repetitivos, seeds e mocks com dados fictícios.
 
 **Não escrever, a menos que o Samuel peça explicitamente:**
+
 - `apps/api/src/modules/*/domain/**` (regras de negócio puras) e seus testes.
 - O agente e as tools (`apps/api/src/core/agent/**`).
 - Telas e integração de voz (STT/TTS), Notifee e a configuração do monorepo.
@@ -44,7 +47,7 @@ Antes de cada fase, apresentar um plano curto e esperar OK. Uma branch e um PR p
 
 - **Monorepo pnpm**: `apps/api`, `apps/mobile`, `apps/web`, `packages/shared` (schemas zod e tipos).
 - **API**: Node + TypeScript (strict), Fastify, Prisma, PostgreSQL, zod, Vitest, Swagger/OpenAPI, Docker Compose.
-- **Mobile**: React Native com voz nativa (`expo-speech-recognition` e `expo-speech`) e Notifee. Expo (development build) ou RN bare será decidido na Fase 1 lendo a documentação atual. As versões do setup antigo não valem como verdade; ver `NOTES-setup-antigo.md` só como referência.
+- **Mobile**: React Native com voz nativa (`expo-speech-recognition` e `expo-speech`) e Notifee. Expo (development build) ou RN bare será decidido na Fase 1 lendo a documentação atual. As versões do setup antigo não valem como verdade; o `NOTES-setup-antigo.md` (criado no passo 0.1, ainda não existe) serve só como referência.
 - **Web**: React + Vite + TypeScript (mesma base do Grafolão), testes com Vitest e React Testing Library, na Fase 6. Angular fica para um projeto futuro.
 - **IA**: `@anthropic-ai/sdk` no backend, com tool use. Modelo configurável por env (`CLAUDE_MODEL`): começar com Haiku 5.5 (`claude-haiku-5-5`) e subir para Sonnet 5.5 (`claude-sonnet-5-5`) se interpretar mal. Conferir preços em claude.com/pricing.
 - **Deploy**: primeiro Render + Supabase (rápido), depois AWS (ECS Fargate + RDS PostgreSQL), com CI no GitHub Actions.
@@ -87,7 +90,7 @@ Dentro de cada módulo: `domain/` (regra de negócio pura, sem I/O, 100% testáv
 Fluxo: segurar o botão → STT (pt-BR) → `POST /agent/command { text, clientNow, timezone }` → loop de tool use → resposta curta → TTS.
 
 - **System prompt**: persona Jarvis, pt-BR, 1–2 frases faladas, sem markdown, listas ou emoji. Contexto injetado a cada chamada: data de hoje na timezone do usuário, cartões, pessoas, categorias e aliases.
-- **Escritas**: a tool *propõe* → cria `PendingAction` (expira em ~2 min) → Jarvis fala o resumo e pergunta "confirma?" → "sim/confirma" chama `confirm_pending`; "não/cancela" chama `cancel_pending`. "Desfaz" reverte a última ação (soft delete + `AuditLog`). A confirmação é determinística no backend, não depende de o Claude "lembrar".
+- **Escritas**: a tool _propõe_ → cria `PendingAction` (expira em ~2 min) → Jarvis fala o resumo e pergunta "confirma?" → "sim/confirma" chama `confirm_pending`; "não/cancela" chama `cancel_pending`. "Desfaz" reverte a última ação (soft delete + `AuditLog`). A confirmação é determinística no backend, não depende de o Claude "lembrar".
 - **Ambiguidade** (dois cartões possíveis, pessoa desconhecida): perguntar, nunca chutar.
 - **Valores falados**: aceitar "dez e noventa e oito", "10,98" e "10.98". A tool recebe `amountCents`. Testar frases reais cedo.
 - **Tools do MVP**: `create_card_expense`, `create_income`, `get_invoice_summary`, `list_expenses`, `settle_share`, `create_task`, `complete_task`, `list_tasks`, `create_project`, `add_subtasks`, `get_project_progress`, `confirm_pending`, `cancel_pending`, `undo_last`.
@@ -97,10 +100,10 @@ Fluxo: segurar o botão → STT (pt-BR) → `POST /agent/command { text, clientN
 
 - TypeScript strict; zod em todas as fronteiras; erros de domínio tipados; migrations Prisma versionadas.
 - Testes (Vitest) obrigatórios para: alocação de fatura, parcelas, divisão, quitação e progresso de projeto.
-- Commits convencionais; um PR por fase com descrição (o que mudou, como testar); decisões importantes em `docs/adr/`.
+- Commits convencionais; um PR por fase com descrição (o que mudou, como testar); decisões importantes em `docs/adr/` (formato em `docs/adr/README.md`).
 - README com diagrama da arquitetura, vídeo curto da voz funcionando e instruções para subir tudo com um comando.
 
-## Roadmap (detalhes e critérios em `PASSO-A-PASSO.md`)
+## Roadmap (detalhes e critérios em `passo-a-passo.md`)
 
 - [ ] **Fase 0 — Fundação**: arquivar o app antigo, monorepo, esqueleto da API, schema e migration, auth, CI.
 - [ ] **Fase 1 — Esqueleto andante**: agente com tool use e confirmação; app novo com botão de falar; um gasto simples cadastrado de ponta a ponta por voz.

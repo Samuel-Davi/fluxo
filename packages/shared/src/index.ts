@@ -1,1 +1,1 @@
-export const AppName = "jarvis"
+export const AppName = 'jarvis'

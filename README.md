@@ -33,15 +33,15 @@ pnpm dev          # API em http://localhost:3333
 
 ## Scripts
 
-| Comando             | O que faz                               |
-| ------------------- | --------------------------------------- |
-| `pnpm dev`          | API em modo watch                       |
-| `pnpm build`        | build de produção                       |
-| `pnpm test`         | testes (Vitest)                         |
-| `pnpm typecheck`    | checagem de tipos em todos os pacotes   |
-| `pnpm lint`         | ESLint                                  |
-| `pnpm format`       | Prettier                                |
-| `pnpm db:up / down` | sobe / derruba o PostgreSQL             |
+| Comando             | O que faz                             |
+| ------------------- | ------------------------------------- |
+| `pnpm dev`          | API em modo watch                     |
+| `pnpm build`        | build de produção                     |
+| `pnpm test`         | testes (Vitest)                       |
+| `pnpm typecheck`    | checagem de tipos em todos os pacotes |
+| `pnpm lint`         | ESLint                                |
+| `pnpm format`       | Prettier                              |
+| `pnpm db:up / down` | sobe / derruba o PostgreSQL           |
 
 ## Status
 
