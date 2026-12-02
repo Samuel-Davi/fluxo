@@ -22,8 +22,9 @@ Registrar gastos e atividades pelo celular é lento e trava; na prática só reg
 - Open Finance e integração automática com bancos.
 - Investimentos.
 - Vários usuários com acesso aberto (só convites, depois).
-- iOS (primeiro Android).
+- App nativo (Android ou iOS): depois, se necessário (ADR 0005).
 - Controlar o notebook (isso fica no jarvis-claps, que é outro projeto e consome a API deste app).
+- IA paga ou na nuvem no uso diário: frases interpretadas por regras e modelo local (ADR 0007).
 
 ## Os 4 riscos
 
@@ -43,4 +44,4 @@ Registrar gastos e atividades pelo celular é lento e trava; na prática só reg
 
 - Multiusuário no modelo de dados desde já (inclusive Invoice com userId).
 - Transação com estabelecimento/descrição pesquisável, além da categoria.
-- App mobile no walking skeleton, não depois.
+- Web responsiva usada no celular já no walking skeleton, não depois (ADR 0005).

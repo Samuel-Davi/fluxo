@@ -1,6 +1,6 @@
 # 0004. Autenticação: e-mail e senha, sessão deslizante e token do Jarvis
 
-- Status: Aceita
+- Status: Aceita (complementada pelo 0006; token do Jarvis substituído pelo 0008)
 - Data: 2026-10-27
 
 ## Contexto

@@ -8,66 +8,56 @@ Baseado em docs/produto.md e no passo-a-passo.md (os números entre parênteses 
 - Começar do zero, sem importar o histórico do Notion.
 - 20 h por semana.
 - A vitrine vem antes do Jarvis em casa, porque o objetivo principal agora é emprego (portfólio e currículo).
+- Web responsiva (mobile-first, instalável como PWA) antes do app nativo (ADR 0005).
+- Sem IA na nuvem para dados reais: regras na API, modelo local no `jarvis-claps`, formulário no celular; LLM na nuvem só na demonstração (ADR 0007).
+- Terminar as finanças antes de integrar o `jarvis-claps`, que ganha consultar, adicionar, alterar e remover (ADR 0008).
 
 ## Backbone (jornada)
 
 Entrar → Registrar gasto → Acompanhar faturas → Consultar → Planejar tarefas → Revisar o dia → Falar com o Jarvis
 
-## Fatia 0: decisões e base (~15–20 h)
+Ordem desde 01/12/2026 (ADRs 0007 e 0008). As fatias antigas, com a IA paga dentro da API (antiga Fatia 2) e o celular híbrido (antiga Fatia 6), deixaram de valer. Detalhes em `docs/superpowers/specs/2026-12-01-integracao-jarvis-claps-design.md`.
 
-- ADRs: dinheiro e moeda, datas e fuso, multiusuário (userId em tudo, inclusive Invoice), LLMProvider híbrido, autenticação, propostas e confirmação, o que apagar em cascata (onDelete), regras de fatura, parcelas e divisão.
-- Schema: Invoice.userId, estabelecimento pesquisável em Transaction (0.5). Migration e seed fictício.
-- Arquivar o app antigo (0.1).
-- Spike do mobile: build "olá" no aparelho (1.7 antecipado), porque é o maior risco técnico. Se travar, registrar um ADR e mover o mobile para outro repositório, como o passo 1.7 prevê.
+## Fase 0: decisões e base (~15–20 h)
 
-## Fatia 1: walking skeleton (~40 h)
+- ADRs 0001 a 0008, schema, migration e seed fictício (0.5), app antigo arquivado (0.1).
 
-- Entrar: login JWT de um usuário, com CORS, rate limit e helmet (0.6).
-- Registrar gasto: cartões e pessoas com seed (1.5); gasto à vista por formulário no celular, sem IA.
-- Acompanhar: lista dos gastos registrados.
-- Deploy rápido em Render + Supabase (3.2) e CI mínimo (0.7).
-- Pronto: gasto registrado pelo celular, em produção, visível na lista; cronometrar o tempo.
+## Fase 1: login, cartões e pessoas
 
-## Checkpoint de vitrine (~4 h)
+- Login com sessão deslizante, rate limit e helmet (0.6); cartões e pessoas (1.5); CI/CD no GitHub Actions (0.7); deploy da API em Render + Supabase (3.2).
+- Pronto: login pela URL pública da API.
 
-- README básico: como rodar, link do deploy, uma captura com dados fictícios.
-- Currículo e LinkedIn com o projeto marcado como em desenvolvimento, só com o que já rodou.
+## Fase 2: web instalável
 
-## Fatia 2: voz e IA (~30 h)
+- Scaffold em `apps/web`, login e cliente HTTP (6.1); gasto à vista por formulário e lista, mobile-first e PWA (6.5); testes de componente e deploy da web com repasse `/api/*` (6.4, ADR 0006).
+- Pronto: gasto registrado pelo navegador do celular, em produção; cronometrar o tempo.
 
-- LLMProvider com Claude primeiro (1.1), tools (1.2, 1.3), propostas e confirmação (1.4).
-- Voz no celular: segurar para falar (1.8), resposta falada (1.9).
-- Pronto: gasto por voz com confirmação em menos de 10 s.
+## Fase 3: finanças completas (~40 h)
 
-## Fatia 3: finanças completas (~40 h)
-
-- Datas, fatura por vencimento, parcelas, divisão, resumo da fatura (2.1 a 2.6), desfazer (2.8), receitas e listagens (2.9), tools de leitura (2.10).
-- Nova tool: total gasto por estabelecimento, categoria e período.
-- Pronto: "quanto gastei de Uber este mês?" correto; uma fatura real batendo com a do banco.
+- Datas, fatura por vencimento, parcelas, divisão, resumo (2.1 a 2.6), índices (2.7), quitação e desfazer (2.8), entradas e listagens (2.9), alterar e remover (R1), faturas com filtros na web (6.2).
+- Nova consulta: total gasto por estabelecimento, categoria e período.
+- Pronto: uma fatura real batendo com a do banco.
 
 ## Vitrine v1 (~15 h)
 
-- Segurança com checklist OWASP (3.4), README com diagrama e vídeo (3.5), currículo e LinkedIn (3.6).
+- README com diagrama e vídeo (3.5), currículo e LinkedIn (3.6).
 
-## Fatia 4: tarefas (MVP, ~25 h)
+## Fase 4: comandos por regras
 
-- CRUD, progresso e tools de tarefas (4.1 a 4.3); telas de fatura, tarefas de hoje e projetos (5.3).
-- Revisar o dia: tarefas de hoje e fatura do mês na mesma tela.
+- Interpretador por regras (R2), registry (1.3), confirmação (1.4), resolução de apelidos (1.6), consultas (2.10), comando na web (R3).
+- Pronto: a frase de referência grava o gasto pelo celular após confirmar.
 
-## Fatia 5: Jarvis em casa
+## Fase 5: integração com o `jarvis-claps`
 
-- GET /assistant/tools, token do Jarvis com escopo limitado, adaptador meu_sistema no jarvis-claps.
+- Token com escopos e catálogo de ferramentas (R4), `POST /agent/actions` (R5), adaptador e skill de finanças no `jarvis-claps` (R6).
+- Pronto: consultar, adicionar, alterar e remover por voz no PC; "quanto gastei de Uber este mês?" correto.
 
-## Fatia 6: celular híbrido
+## Fase 6: demonstração com LLM
 
-- /assistant/interpretar com Gemini ou Claude, tetos de gasto, rota para o PC pelo Tailscale.
-
-## Vitrine v2
-
-- Atualizar README e currículo com o que for entregue.
+- LLM na nuvem com tool use (1.1, 1.2), só com dados fictícios e usuário de demonstração.
 
 ## Depois
 
-Deploy na AWS (3.3), lembretes (4.4, 5.4), web em React (6), recorrência (7.2), importação de CSV do Notion (opcional, 7.1), controle do celular (8).
+AWS e checklist OWASP (3.1, 3.3, 3.4), tarefas (4.1 a 4.4, 6.3), vitrine v2, app nativo ou Capacitor se a web não bastar (1.7 a 1.9, 5.1 a 5.5), recorrência (7.2), importação de CSV do Notion (opcional, 7.1), controle do celular.
 
 Convidar testadores: cadastro por convite e checklist de LGPD (consentimento, exclusão de conta, segurança dos dados).
