@@ -1,0 +1,384 @@
+// Schema do Jarvis. Os models entram no passo 0.5.
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider            = "prisma-client"
+  previewFeatures     = ["partialIndexes"]
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String // Argon2id (ADR 0004)
+  timezone     String   @default("America/Manaus")
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  accounts       Account[]
+  cards          Card[]
+  invoices       Invoice[]
+  people         Person[]
+  categories     Category[]
+  transactions   Transaction[]
+  recurringRules RecurringRule[]
+  projects       Project[]
+  tasks          Task[]
+  pendingActions PendingAction[]
+  auditLogs      AuditLog[]
+  sessions       Session[]
+  apiTokens      ApiToken[]
+}
+
+enum Source {
+  VOICE
+  APP
+  IMPORT
+  RECURRING
+}
+
+// ---------------------------------------------------------------- Finanças
+
+enum AccountKind {
+  CHECKING
+  SAVINGS
+  WALLET
+  INVESTMENT
+}
+
+// Conta onde entradas caem e de onde saem gastos que não são de cartão.
+model Account {
+  id         String      @id @default(uuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  kind       AccountKind @default(CHECKING)
+  archivedAt DateTime?   @db.Timestamptz(3)
+
+  transactions Transaction[]
+
+  @@unique([userId, name])
+}
+
+// Cartão de crédito. Quantos forem necessários (BB, PicPay, Nubank, Bradesco...).
+model Card {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String // "BB"
+  aliases    String[]  @default([]) // para a voz: "banco do brasil", "bb"
+  closingDay Int // dia de fechamento da fatura (1-31)
+  dueDay     Int // dia de vencimento (1-31)
+  archivedAt DateTime? @db.Timestamptz(3)
+
+  invoices     Invoice[]
+  transactions Transaction[]
+
+  @@unique([userId, name])
+}
+
+// Pessoas com quem se divide gasto. O próprio usuário é uma Person com isSelf = true.
+model Person {
+  id      String   @id @default(uuid())
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name    String // "Eu", "Juan", "Papai"
+  aliases String[] @default([])
+  isSelf  Boolean  @default(false) // no máximo uma por usuário (validar em serviço)
+
+  shares Share[]
+
+  @@unique([userId, name])
+  @@unique([userId], where: raw("\"isSelf\""), map: "Person_userId_isSelf_key") // uma Person isSelf por usuário
+}
+
+enum CategoryKind {
+  EXPENSE
+  INCOME
+}
+
+model Category {
+  id       String       @id @default(uuid())
+  userId   String
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name     String
+  kind     CategoryKind
+  parentId String?
+  parent   Category?    @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[]   @relation("CategoryTree")
+
+  transactions Transaction[]
+
+  @@unique([userId, name, kind])
+}
+
+enum TransactionKind {
+  CARD_EXPENSE
+  ACCOUNT_EXPENSE
+  INCOME
+}
+
+// A compra/entrada como o usuário a descreve ("Notebook Nitro, 10x").
+model Transaction {
+  id               String          @id @default(uuid())
+  userId           String
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind             TransactionKind
+  description      String
+  merchant         String? // estabelecimento ("Uber"), para busca e totais
+  totalCents       Int
+  purchaseDate     DateTime        @db.Date
+  cardId           String?
+  card             Card?           @relation(fields: [cardId], references: [id], onDelete: NoAction)
+  accountId        String?
+  account          Account?        @relation(fields: [accountId], references: [id], onDelete: NoAction)
+  categoryId       String?
+  category         Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  installmentCount Int             @default(1)
+  recurringRuleId  String?
+  recurringRule    RecurringRule?  @relation(fields: [recurringRuleId], references: [id], onDelete: SetNull)
+  note             String? // a antiga coluna "obs"
+  source           Source          @default(APP)
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime?       @db.Timestamptz(3) // soft delete (usado pelo "desfaz")
+
+  installments Installment[]
+
+  @@index([userId, purchaseDate])
+  @@index([userId, merchant])
+}
+
+enum InvoiceStatus {
+  OPEN
+  CLOSED
+  PAID
+}
+
+// Fatura = (cartão, vencimento). É a antiga "Data de Pagamento" da planilha.
+model Invoice {
+  id          String        @id @default(uuid())
+  userId      String // redundante com Card, para filtrar sem join (ADR 0003)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cardId      String
+  card        Card          @relation(fields: [cardId], references: [id], onDelete: NoAction)
+  closingDate DateTime      @db.Date
+  dueDate     DateTime      @db.Date
+  status      InvoiceStatus @default(OPEN)
+  paidAt      DateTime?     @db.Timestamptz(3)
+
+  installments Installment[]
+
+  @@unique([cardId, dueDate])
+  @@index([userId, dueDate])
+}
+
+// Parcela. Gasto à vista, entrada e gasto fora do cartão têm 1 parcela (1/1).
+model Installment {
+  id            String      @id @default(uuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  number        Int // 1..installmentCount
+  amountCents   Int
+  dueDate       DateTime    @db.Date
+  invoiceId     String? // null fora do cartão; aceita override manual
+  invoice       Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: NoAction)
+
+  shares Share[]
+
+  @@unique([transactionId, number])
+  @@index([invoiceId])
+}
+
+// Parte de cada pessoa em uma parcela, em centavos (divisão por valor, não só por tag).
+model Share {
+  id            String      @id @default(uuid())
+  installmentId String
+  installment   Installment @relation(fields: [installmentId], references: [id], onDelete: Cascade)
+  personId      String
+  person        Person      @relation(fields: [personId], references: [id], onDelete: NoAction)
+  amountCents   Int
+
+  settlements Settlement[]
+
+  @@unique([installmentId, personId])
+  @@index([personId])
+}
+
+// Pagamentos/abatimentos de uma share. "Falta" = amountCents - soma das settlements.
+model Settlement {
+  id          String   @id @default(uuid())
+  shareId     String
+  share       Share    @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  amountCents Int
+  paidOn      DateTime @db.Date
+  note        String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+}
+
+enum Frequency {
+  MONTHLY // WEEKLY e YEARLY no futuro
+}
+
+// "Constante" da planilha: assinaturas e gastos recorrentes.
+model RecurringRule {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  frequency  Frequency @default(MONTHLY)
+  dayOfMonth Int
+  startDate  DateTime  @db.Date
+  endDate    DateTime? @db.Date
+  active     Boolean   @default(true)
+  template   Json // descrição, valor, cartão, categoria e modelo de divisão
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  transactions Transaction[]
+}
+
+// ---------------------------------------------------------------- Tasks
+
+enum TaskStatus {
+  TODO
+  DOING
+  DONE
+  CANCELED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ProjectStatus {
+  ACTIVE
+  DONE
+  ARCHIVED
+}
+
+// Tarefa mais demorada, com subtasks e % de progresso.
+model Project {
+  id          String        @id @default(uuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  targetDate  DateTime?     @db.Date
+  status      ProjectStatus @default(ACTIVE)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
+
+  tasks Task[]
+}
+
+// Task diária/avulsa, ou subtask de um projeto (via projectId e parentId).
+// Progresso do projeto = soma dos pesos das folhas DONE / soma dos pesos das folhas (sem CANCELED).
+model Task {
+  id          String     @id @default(uuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project?   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parentId    String?
+  parent      Task?      @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  children    Task[]     @relation("Subtasks")
+  title       String
+  notes       String?
+  status      TaskStatus @default(TODO)
+  priority    Priority   @default(MEDIUM)
+  weight      Int        @default(1)
+  dueAt       DateTime?  @db.Timestamptz(3)
+  remindAt    DateTime?  @db.Timestamptz(3) // lembrete: o app agenda notificação local
+  completedAt DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
+
+  @@index([userId, status, dueAt])
+}
+
+// ---------------------------------------------------------------- Agente
+
+enum PendingStatus {
+  PENDING
+  CONFIRMED
+  CANCELED
+  EXPIRED
+}
+
+// Escrita proposta por voz, aguardando "confirma" ou "cancela".
+model PendingAction {
+  id            String        @id @default(uuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  toolName      String
+  payload       Json
+  spokenSummary String // o que o Jarvis fala antes de pedir confirmação
+  status        PendingStatus @default(PENDING)
+  expiresAt     DateTime      @db.Timestamptz(3)
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  resolvedAt    DateTime?     @db.Timestamptz(3)
+
+  @@index([userId, status])
+}
+
+// Trilha de auditoria; base do "desfaz".
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source     Source
+  toolName   String?
+  entityType String
+  entityId   String
+  action     String // create | update | delete | undo
+  payload    Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+}
+
+// ---------------------------------------------------------------- Auth (ADR 0004)
+
+// Sessão deslizante do app/web. O refresh token é guardado só como hash.
+model Session {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash  String    @unique
+  previousTokenHash String?   @unique // detecta reuso do token anterior e revoga a sessão
+  device            String?
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3) // base da validade absoluta (90 dias)
+  lastUsedAt        DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt         DateTime  @db.Timestamptz(3) // lastUsedAt + 7 dias
+  revokedAt         DateTime? @db.Timestamptz(3)
+
+  @@index([userId])
+}
+
+enum ApiTokenScope {
+  READ
+  CREATE_EXPENSE
+  TASKS
+}
+
+// Token de longa duração do Jarvis (jarvis-claps). Mostrado uma vez, guardado só como hash.
+model ApiToken {
+  id         String          @id @default(uuid())
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  tokenHash  String          @unique
+  scopes     ApiTokenScope[]
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+  lastUsedAt DateTime?       @db.Timestamptz(3)
+  revokedAt  DateTime?       @db.Timestamptz(3)
+
+  @@unique([userId, name])
+}
