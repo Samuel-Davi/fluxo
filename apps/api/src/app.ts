@@ -9,6 +9,8 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
 import type { Env } from './core/config/env.js'
+import { prismaPlugin } from './core/db/prisma.plugin.js'
+import { errorHandler } from './core/errors/error-handler.js'
 import { healthRoutes } from './core/health/health.routes.js'
 
 export async function buildApp(env: Env) {
@@ -18,6 +20,9 @@ export async function buildApp(env: Env) {
 
   app.setValidatorCompiler(validatorCompiler)
   app.setSerializerCompiler(serializerCompiler)
+  app.setErrorHandler(errorHandler)
+
+  await app.register(prismaPlugin, { databaseUrl: env.DATABASE_URL })
 
   await app.register(swagger, {
     openapi: {

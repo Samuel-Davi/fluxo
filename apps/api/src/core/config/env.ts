@@ -7,8 +7,13 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.url(),
 
-  // Usados a partir do 0.6 (auth) e da Fase 1 (agente).
-  JWT_SECRET: z.string().min(32).optional(),
+  JWT_SECRET: z.string().min(32),
+  // Origem da web (mesma origem por proxy, ADR 0006): conferida em renovar e sair.
+  APP_ORIGIN: z.url().default('http://localhost:5173'),
+  // true atrás do proxy do Render, para o rate limit enxergar o IP real.
+  TRUST_PROXY: z.stringbool().default(false),
+
+  // Demonstração com LLM (ADR 0007, fase 6).
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
   CLAUDE_MODEL: z.string().default('claude-haiku-5-5'),
 })
