@@ -37,4 +37,18 @@ describe('segurança básica', () => {
     app = await buildApp(testEnv())
     expect([200, 302]).toContain((await app.inject({ method: 'GET', url: '/docs' })).statusCode)
   })
+
+  it('X-Forwarded-For forjado não escapa do limite atrás de um proxy', async () => {
+    app = await buildApp(testEnv({ RATE_LIMIT_ENABLED: 'true', TRUST_PROXY: '1' }))
+    await resetDb(app.prisma)
+    const payload = { email: 'ninguem@example.com', password: 'senha-errada-123' }
+    const codes: number[] = []
+    for (let i = 0; i < 6; i++) {
+      // O cliente forja o primeiro IP; o proxy acrescenta o real no fim.
+      const headers = { 'x-forwarded-for': `1.2.3.${i}, 9.9.9.9` }
+      const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload, headers })
+      codes.push(res.statusCode)
+    }
+    expect(codes.at(-1)).toBe(429)
+  })
 })

@@ -13,7 +13,7 @@ describe('loadEnv', () => {
     expect(env.PORT).toBe(3333)
     expect(env.NODE_ENV).toBe('development')
     expect(env.APP_ORIGIN).toBe('http://localhost:5173')
-    expect(env.TRUST_PROXY).toBe(false)
+    expect(env.TRUST_PROXY).toBe(0)
   })
 
   it('falha sem DATABASE_URL', () => {
@@ -28,7 +28,7 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...base, JWT_SECRET: 'x'.repeat(31) })).toThrow(/JWT_SECRET/)
   })
 
-  it('converte TRUST_PROXY "true" em booleano', () => {
-    expect(loadEnv({ ...base, TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true)
+  it('lê TRUST_PROXY como número de proxies', () => {
+    expect(loadEnv({ ...base, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1)
   })
 })

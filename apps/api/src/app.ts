@@ -22,8 +22,9 @@ import { peopleRoutes } from './modules/finance/people/people.routes.js'
 export async function buildApp(env: Env) {
   const app = Fastify({
     logger: env.NODE_ENV === 'test' ? false : { level: env.LOG_LEVEL },
-    // Atrás do proxy do Render, para o rate limit ver o IP real.
-    trustProxy: env.TRUST_PROXY,
+    // Atrás do proxy do Render, para o rate limit ver o IP real (número de saltos confiáveis).
+    // Confia só nos N saltos mais próximos (o mesmo que um número no proxy-addr).
+    trustProxy: (_address: string, hop: number) => hop < env.TRUST_PROXY,
   }).withTypeProvider<ZodTypeProvider>()
 
   app.setValidatorCompiler(validatorCompiler)

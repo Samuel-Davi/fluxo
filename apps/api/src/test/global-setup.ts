@@ -4,8 +4,19 @@ import pg from 'pg'
 const url =
   process.env['TEST_DATABASE_URL'] ?? 'postgresql://jarvis:jarvis@localhost:5432/jarvis_test'
 
+// Os testes apagam tudo entre um caso e outro: só rodam num banco cujo nome termina em _test.
+export function assertTestDatabase(databaseUrl: string): void {
+  const name = new URL(databaseUrl).pathname.slice(1)
+  if (!name.endsWith('_test')) {
+    throw new Error(
+      `TEST_DATABASE_URL precisa apontar para um banco terminado em _test (veio "${name}").`,
+    )
+  }
+}
+
 // Cria o banco de teste se faltar (sem apagar o volume de desenvolvimento) e aplica as migrations.
 export default async function setup() {
+  assertTestDatabase(url)
   const target = new URL(url)
   const dbName = target.pathname.slice(1)
   const admin = new URL(url)

@@ -10,8 +10,9 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   // Origem da web (mesma origem por proxy, ADR 0006): conferida em renovar e sair.
   APP_ORIGIN: z.url().default('http://localhost:5173'),
-  // true atrás do proxy do Render, para o rate limit enxergar o IP real.
-  TRUST_PROXY: z.stringbool().default(false),
+  // Quantos proxies na frente da API são confiáveis (0 = nenhum). Nunca `true`: com ele,
+  // o IP vem do X-Forwarded-For que o cliente escreve e o rate limit é contornado.
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   // Desligado só nos testes que não tratam de limite de tentativas.
   RATE_LIMIT_ENABLED: z.stringbool().default(true),
 
