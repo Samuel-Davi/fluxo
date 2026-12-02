@@ -15,6 +15,8 @@ import type { Env } from './core/config/env.js'
 import { prismaPlugin } from './core/db/prisma.plugin.js'
 import { errorHandler } from './core/errors/error-handler.js'
 import { healthRoutes } from './core/health/health.routes.js'
+import { cardsRoutes } from './modules/finance/cards/cards.routes.js'
+import { peopleRoutes } from './modules/finance/people/people.routes.js'
 
 export async function buildApp(env: Env) {
   const app = Fastify({
@@ -39,6 +41,8 @@ export async function buildApp(env: Env) {
   await app.register(authPlugin, { jwtSecret: env.JWT_SECRET })
   await app.register(authRoutes, { prefix: '/api/auth', appOrigin: env.APP_ORIGIN })
   await app.register(meRoutes)
+  await app.register(cardsRoutes, { prefix: '/api/cards' })
+  await app.register(peopleRoutes, { prefix: '/api/people' })
 
   return app
 }
