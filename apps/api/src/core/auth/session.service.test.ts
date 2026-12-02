@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { createPrismaClient } from '../db/prisma.js'
 import { createTestUser, resetDb, TEST_DATABASE_URL } from '../../test/db.js'
-import { createSession, revokeSession, rotateSession } from './session.service.js'
+import { createSession, REUSE_GRACE_MS, revokeSession, rotateSession } from './session.service.js'
 
 const DAY = 86_400_000
 const prisma = createPrismaClient(TEST_DATABASE_URL)
@@ -36,10 +36,11 @@ describe('sessão deslizante', () => {
     const { refreshToken } = await createSession(prisma, userId, t0)
     const next = await rotateSession(prisma, refreshToken, at(1000))
 
-    await expect(rotateSession(prisma, refreshToken, at(2000))).rejects.toMatchObject({
+    const later = 1000 + REUSE_GRACE_MS + 1
+    await expect(rotateSession(prisma, refreshToken, at(later))).rejects.toMatchObject({
       code: 'SESSION_REVOKED',
     })
-    await expect(rotateSession(prisma, next.refreshToken, at(3000))).rejects.toMatchObject({
+    await expect(rotateSession(prisma, next.refreshToken, at(later + 1))).rejects.toMatchObject({
       code: 'SESSION_INVALID',
     })
   })
@@ -80,6 +81,30 @@ describe('sessão deslizante', () => {
 
     await expect(rotateSession(prisma, refreshToken, at(3000))).rejects.toMatchObject({
       code: 'SESSION_INVALID',
+    })
+  })
+
+  it('segunda aba logo depois da troca não derruba a sessão', async () => {
+    const { refreshToken } = await createSession(prisma, userId, t0)
+    const next = await rotateSession(prisma, refreshToken, at(1000))
+
+    await expect(rotateSession(prisma, refreshToken, at(1500))).rejects.toMatchObject({
+      code: 'SESSION_INVALID',
+    })
+    const session = await prisma.session.findFirstOrThrow({ where: { userId } })
+    expect(session.revokedAt).toBeNull()
+    await expect(rotateSession(prisma, next.refreshToken, at(2000))).resolves.toMatchObject({
+      userId,
+    })
+  })
+
+  it('logout com o token anterior também encerra a sessão', async () => {
+    const { refreshToken } = await createSession(prisma, userId, t0)
+    const next = await rotateSession(prisma, refreshToken, at(1000))
+    await revokeSession(prisma, refreshToken, at(1500))
+
+    await expect(rotateSession(prisma, next.refreshToken, at(2000))).rejects.toMatchObject({
+      statusCode: 401,
     })
   })
 })

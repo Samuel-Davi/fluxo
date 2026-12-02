@@ -8,6 +8,9 @@ export const SLIDING_DAYS = 7
 export const ABSOLUTE_DAYS = 90
 export const REFRESH_COOKIE = 'jarvis_refresh'
 export const REFRESH_COOKIE_PATH = '/api/auth'
+// Token anterior reapresentado logo depois da troca (duas abas renovando juntas) não é tratado
+// como roubo. Custo: um token roubado reusado dentro desta janela não revoga a sessão.
+export const REUSE_GRACE_MS = 20_000
 
 const DAY_MS = 86_400_000
 
@@ -60,6 +63,7 @@ export async function rotateSession(
     // Token já trocado sendo reapresentado: pode ter vazado, então a sessão inteira cai.
     const reused = await prisma.session.findUnique({ where: { previousTokenHash: hash } })
     if (reused) {
+      if (now.getTime() - reused.lastUsedAt.getTime() <= REUSE_GRACE_MS) throw invalid()
       await prisma.session.updateMany({
         where: { id: reused.id, revokedAt: null },
         data: { revokedAt: now },
@@ -90,8 +94,10 @@ export async function revokeSession(
   refreshToken: string,
   now: Date,
 ): Promise<void> {
+  // Aceita também o token anterior: a aba que perdeu a corrida de renovação ainda pode sair.
+  const hash = hashToken(refreshToken)
   await prisma.session.updateMany({
-    where: { refreshTokenHash: hashToken(refreshToken), revokedAt: null },
+    where: { OR: [{ refreshTokenHash: hash }, { previousTokenHash: hash }], revokedAt: null },
     data: { revokedAt: now },
   })
 }
