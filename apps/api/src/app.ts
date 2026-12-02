@@ -15,12 +15,15 @@ import type { Env } from './core/config/env.js'
 import { prismaPlugin } from './core/db/prisma.plugin.js'
 import { errorHandler } from './core/errors/error-handler.js'
 import { healthRoutes } from './core/health/health.routes.js'
+import { securityPlugin } from './core/security/security.plugin.js'
 import { cardsRoutes } from './modules/finance/cards/cards.routes.js'
 import { peopleRoutes } from './modules/finance/people/people.routes.js'
 
 export async function buildApp(env: Env) {
   const app = Fastify({
     logger: env.NODE_ENV === 'test' ? false : { level: env.LOG_LEVEL },
+    // Atrás do proxy do Render, para o rate limit ver o IP real.
+    trustProxy: env.TRUST_PROXY,
   }).withTypeProvider<ZodTypeProvider>()
 
   app.setValidatorCompiler(validatorCompiler)
@@ -28,6 +31,7 @@ export async function buildApp(env: Env) {
   app.setErrorHandler(errorHandler)
 
   await app.register(prismaPlugin, { databaseUrl: env.DATABASE_URL })
+  await app.register(securityPlugin, { rateLimit: env.RATE_LIMIT_ENABLED })
 
   await app.register(swagger, {
     openapi: {
@@ -35,7 +39,10 @@ export async function buildApp(env: Env) {
     },
     transform: jsonSchemaTransform,
   })
-  await app.register(swaggerUi, { routePrefix: '/docs' })
+  // Documentação interativa só fora de produção.
+  if (env.NODE_ENV !== 'production') {
+    await app.register(swaggerUi, { routePrefix: '/docs' })
+  }
 
   await app.register(healthRoutes)
   await app.register(authPlugin, { jwtSecret: env.JWT_SECRET })

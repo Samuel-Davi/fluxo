@@ -12,6 +12,7 @@ import {
   rotateSession,
   SLIDING_DAYS,
 } from './session.service.js'
+import { LOGIN_RATE, REFRESH_RATE } from '../security/security.plugin.js'
 
 // Hash de uma senha qualquer: com e-mail inexistente a conferência roda mesmo assim,
 // para o tempo de resposta não revelar quais contas existem.
@@ -44,6 +45,7 @@ export const authRoutes: FastifyPluginCallbackZod<{ appOrigin: string }> = (app,
   app.post(
     '/login',
     {
+      config: { rateLimit: { max: LOGIN_RATE, timeWindow: '1 minute' } },
       schema: {
         tags: ['auth'],
         summary: 'Entra com e-mail e senha',
@@ -68,6 +70,7 @@ export const authRoutes: FastifyPluginCallbackZod<{ appOrigin: string }> = (app,
   app.post(
     '/refresh',
     {
+      config: { rateLimit: { max: REFRESH_RATE, timeWindow: '1 minute' } },
       schema: {
         tags: ['auth'],
         summary: 'Renova o access token',

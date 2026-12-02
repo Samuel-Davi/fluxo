@@ -11,6 +11,7 @@ export function testEnv(overrides: Record<string, string> = {}): Env {
     NODE_ENV: 'test',
     DATABASE_URL: TEST_DATABASE_URL,
     JWT_SECRET: 'segredo-de-teste-com-mais-de-32-caracteres',
+    RATE_LIMIT_ENABLED: 'false',
     ...overrides,
   })
 }

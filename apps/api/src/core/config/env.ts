@@ -12,6 +12,8 @@ const envSchema = z.object({
   APP_ORIGIN: z.url().default('http://localhost:5173'),
   // true atrás do proxy do Render, para o rate limit enxergar o IP real.
   TRUST_PROXY: z.stringbool().default(false),
+  // Desligado só nos testes que não tratam de limite de tentativas.
+  RATE_LIMIT_ENABLED: z.stringbool().default(true),
 
   // Demonstração com LLM (ADR 0007, fase 6).
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
