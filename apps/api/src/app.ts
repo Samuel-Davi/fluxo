@@ -8,6 +8,9 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
+import { authPlugin } from './core/auth/auth.plugin.js'
+import { authRoutes } from './core/auth/auth.routes.js'
+import { meRoutes } from './core/auth/me.routes.js'
 import type { Env } from './core/config/env.js'
 import { prismaPlugin } from './core/db/prisma.plugin.js'
 import { errorHandler } from './core/errors/error-handler.js'
@@ -33,6 +36,9 @@ export async function buildApp(env: Env) {
   await app.register(swaggerUi, { routePrefix: '/docs' })
 
   await app.register(healthRoutes)
+  await app.register(authPlugin, { jwtSecret: env.JWT_SECRET })
+  await app.register(authRoutes, { prefix: '/api/auth', appOrigin: env.APP_ORIGIN })
+  await app.register(meRoutes)
 
   return app
 }
