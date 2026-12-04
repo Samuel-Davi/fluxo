@@ -25,7 +25,7 @@ describe('rotas de autenticação', () => {
     app.inject({ method: 'POST', url: '/api/auth/login', payload })
 
   const refreshCookie = (res: Awaited<ReturnType<typeof login>>) => {
-    const cookie = res.cookies.find((c) => c.name === 'jarvis_refresh')
+    const cookie = res.cookies.find((c) => c.name === 'fluxo_refresh')
     if (!cookie) throw new Error('sem cookie de refresh')
     return cookie
   }
@@ -69,7 +69,7 @@ describe('rotas de autenticação', () => {
       method: 'POST',
       url: '/api/auth/refresh',
       headers: { origin: ORIGIN },
-      cookies: { jarvis_refresh: cookie.value },
+      cookies: { fluxo_refresh: cookie.value },
     })
 
     expect(res.statusCode).toBe(200)
@@ -83,7 +83,7 @@ describe('rotas de autenticação', () => {
         method: 'POST',
         url: '/api/auth/refresh',
         headers,
-        cookies: { jarvis_refresh: cookie.value },
+        cookies: { fluxo_refresh: cookie.value },
       })
       expect(res.statusCode).toBe(403)
       expect(res.json()).toMatchObject({ error: { code: 'BAD_ORIGIN' } })
@@ -96,7 +96,7 @@ describe('rotas de autenticação', () => {
       method: 'POST',
       url: '/api/auth/logout',
       headers: { origin: ORIGIN },
-      cookies: { jarvis_refresh: cookie.value },
+      cookies: { fluxo_refresh: cookie.value },
     })
     expect(out.statusCode).toBe(204)
 
@@ -104,7 +104,7 @@ describe('rotas de autenticação', () => {
       method: 'POST',
       url: '/api/auth/refresh',
       headers: { origin: ORIGIN },
-      cookies: { jarvis_refresh: cookie.value },
+      cookies: { fluxo_refresh: cookie.value },
     })
     expect(res.statusCode).toBe(401)
   })

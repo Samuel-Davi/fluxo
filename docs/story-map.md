@@ -1,4 +1,4 @@
-# Jarvis — Story map
+# Fluxo — Story map
 
 Baseado em docs/produto.md e no passo-a-passo.md (os números entre parênteses são passos do roteiro). As estimativas são em horas e serão recalibradas depois da Fatia 1.
 
@@ -7,7 +7,7 @@ Baseado em docs/produto.md e no passo-a-passo.md (os números entre parênteses 
 - Esqueleto digitado, sem voz.
 - Começar do zero, sem importar o histórico do Notion.
 - 20 h por semana.
-- A vitrine vem antes do Jarvis em casa, porque o objetivo principal agora é emprego (portfólio e currículo).
+- A vitrine vem antes do Fluxo em casa, porque o objetivo principal agora é emprego (portfólio e currículo).
 - Web responsiva (mobile-first, instalável como PWA) antes do app nativo (ADR 0005).
 - Sem IA na nuvem para dados reais: regras na API, modelo local no `jarvis-claps`, formulário no celular; LLM na nuvem só na demonstração (ADR 0007).
 - Terminar as finanças antes de integrar o `jarvis-claps`, que ganha consultar, adicionar, alterar e remover (ADR 0008).

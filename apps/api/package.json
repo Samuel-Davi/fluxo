@@ -1,5 +1,5 @@
 {
-  "name": "@jarvis/api",
+  "name": "@fluxo/api",
   "version": "1.0.0",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
@@ -21,7 +21,7 @@
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/swagger": "^9.9.2",
     "@fastify/swagger-ui": "^6.1.2",
-    "@jarvis/shared": "workspace:*",
+    "@fluxo/shared": "workspace:*",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "^7.10.1",

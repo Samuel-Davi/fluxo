@@ -1,4 +1,4 @@
-import { loginInput, tokenResponse } from '@jarvis/shared'
+import { loginInput, tokenResponse } from '@fluxo/shared'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { AppError } from '../errors/app-error.js'

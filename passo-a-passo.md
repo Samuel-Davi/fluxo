@@ -1,4 +1,4 @@
-# Jarvis — passo a passo
+# Fluxo — passo a passo
 
 ## Como usar
 
@@ -14,8 +14,8 @@
 Antes (até 01/12/2026): fases da IA paga dentro da API. A ordem mudou com os ADRs 0007 e 0008; o plano está em `docs/superpowers/specs/2026-12-01-integracao-jarvis-claps-design.md`.
 
 - [x] **0.1 VOCÊ — Arquivar o app antigo.** Renomeie a pasta (ou crie a branch/tag `archive/rn-setup-v1`) e guarde um `NOTES-setup-antigo.md` com as versões fixadas e o bloco `<queries>` do manifest. _Pronto:_ nada do app antigo no repositório novo.
-- [x] **0.2 VOCÊ — Criar o repo `jarvis`.** `git init`, `.gitignore` (`.env`, `*.db`, `node_modules`, builds, CSVs), README mínimo. Público serve ao portfólio, mas nunca com segredo nem dado real. _Evidência:_ commits `4cad73a` (README) e `742bc1d` (`.gitignore`).
-- [x] **0.3 VOCÊ — Monorepo pnpm.** `pnpm-workspace.yaml`, `apps/api`, `packages/shared`, `tsconfig.base.json`, scripts na raiz. _Estudar:_ workspaces e o protocolo `workspace:*`. _Pronto:_ `apps/api` importa algo de `packages/shared`. _Evidência:_ `apps/api/src/app.ts` importa `AppName` de `@jarvis/shared`; commit `742bc1d`.
+- [x] **0.2 VOCÊ — Criar o repo `jarvis` (hoje `fluxo`, ADR 0010).** `git init`, `.gitignore` (`.env`, `*.db`, `node_modules`, builds, CSVs), README mínimo. Público serve ao portfólio, mas nunca com segredo nem dado real. _Evidência:_ commits `4cad73a` (README) e `742bc1d` (`.gitignore`).
+- [x] **0.3 VOCÊ — Monorepo pnpm.** `pnpm-workspace.yaml`, `apps/api`, `packages/shared`, `tsconfig.base.json`, scripts na raiz. _Estudar:_ workspaces e o protocolo `workspace:*`. _Pronto:_ `apps/api` importa algo de `packages/shared`. _Evidência:_ `apps/api/src/app.ts` importa `AppName` de `@fluxo/shared`; commit `742bc1d`.
 - [x] **0.4 CC — Boilerplate da API.** Fastify + TS strict, validação de env com zod, Prisma, docker-compose com Postgres, Swagger, Vitest, ESLint/Prettier. _Pronto:_ `pnpm dev` sobe e `/health` responde. _Evidência:_ em 26/10/2026, `pnpm dev` subiu e `GET /health` devolveu `{"status":"ok"}`; `pnpm test` verde (3 testes); commit `742bc1d`.
 - [ ] **0.5 VOCÊ — Schema e migration.** Leia o `schema.prisma` inteiro e anote dúvidas; rode `prisma migrate dev`; abra no Prisma Studio; faça seed com dados FICTÍCIOS. _Pronto:_ você explica de cabeça a diferença entre Transaction, Installment e Share.
 
@@ -110,11 +110,11 @@ Cada item é um mini-projeto: deep links do Uber e do WhatsApp já preenchidos (
 
 ---
 
-## O que o Jarvis adiciona à sua Trilha de Portfólio
+## O que o Fluxo adiciona à sua Trilha de Portfólio
 
 A trilha avisa para marcar só o que rodou de verdade; esta tabela segue a mesma regra.
 
-| Item da trilha                | O Jarvis fecha?                   | Como, e o que mostrar                                                                                                |
+| Item da trilha                | O Fluxo fecha?                   | Como, e o que mostrar                                                                                                |
 | ----------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Um projeto com LLM            | **Sim, por inteiro**              | Fases 1 e 2: loop de tool use, confirmação determinística, vídeo do comando de texto funcionando.                                 |
 | Pipeline no GitHub Actions    | **Sim**                           | Passo 0.7 (lint, typecheck, teste, build) + 3.1 (imagem Docker e `docker compose up`).                               |
@@ -122,13 +122,13 @@ A trilha avisa para marcar só o que rodou de verdade; esta tabela segue a mesma
 | Git além do commit            | **Sim, se praticar**              | Um PR por fase; marque só depois de fazer um rebase e resolver um conflito de verdade.                               |
 | SQL com índices e EXPLAIN     | **Parcial**                       | Passo 2.7 gera a evidência, mas o item pede o Grafolão. Marque só se aceitar trocar o projeto do exemplo.            |
 | Deploy real na AWS            | **Parcial**                       | Passo 3.3 prova a mesma habilidade; o item cita Grafolão ou Roxyall. Sem S3 por obrigação: só se houver motivo real. |
-| Angular mais a fundo          | Não (fica para um projeto futuro) | O dashboard do Jarvis é em React.                                                                                    |
-| Quatro repositórios fixados   | **Parcial**                       | O Jarvis vira um dos quatro, com README e capturas de dados fictícios.                                               |
+| Angular mais a fundo          | Não (fica para um projeto futuro) | O dashboard do Fluxo é em React.                                                                                    |
+| Quatro repositórios fixados   | **Parcial**                       | O Fluxo vira um dos quatro, com README e capturas de dados fictícios.                                               |
 | Perfil da Gupy completo       | **Parcial, depois**               | Depois que existir: tool use com a API do Claude, Fastify, Prisma, Docker, CI/CD, Vitest.                            |
 | Testes no Grafolão            | **Não como escrito**              | Prova Vitest, mas o item é do Grafolão (com Playwright). Marque só quando fizer lá.                                  |
-| API em Java com Spring Boot   | Não                               | Fora do escopo do Jarvis.                                                                                            |
+| API em Java com Spring Boot   | Não                               | Fora do escopo do Fluxo.                                                                                            |
 | Lógica toda semana            | Não                               | Hábito separado.                                                                                                     |
 | Inglês sobre o Grafolão       | Não                               | O item é o pitch falado do Grafolão.                                                                                 |
 | AWS Cloud Practitioner        | Não                               | Só depois do deploy estar no ar.                                                                                     |
 
-**Resumo honesto:** o Jarvis fecha 4 itens por inteiro e ajuda em 4. Angular, Spring Boot, lógica, inglês e os testes do Grafolão continuam pedindo trabalho à parte.
+**Resumo honesto:** o Fluxo fecha 4 itens por inteiro e ajuda em 4. Angular, Spring Boot, lógica, inglês e os testes do Grafolão continuam pedindo trabalho à parte.

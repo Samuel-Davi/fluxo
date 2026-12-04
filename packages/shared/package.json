@@ -1,5 +1,5 @@
 {
-  "name": "@jarvis/shared",
+  "name": "@fluxo/shared",
   "version": "1.0.0",
   "scripts": {
     "typecheck": "tsc --noEmit"

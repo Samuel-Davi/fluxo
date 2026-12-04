@@ -1,6 +1,6 @@
 # Decisões de arquitetura (ADR)
 
-Cada decisão importante do Jarvis vira um arquivo curto nesta pasta, para que dê para entender depois por que o código é como é.
+Cada decisão importante do Fluxo vira um arquivo curto nesta pasta, para que dê para entender depois por que o código é como é.
 
 ## Nome do arquivo
 

@@ -211,7 +211,7 @@ importers:
       '@fastify/swagger-ui':
         specifier: ^6.1.2
         version: 6.1.2
-      '@jarvis/shared':
+      '@fluxo/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@node-rs/argon2':

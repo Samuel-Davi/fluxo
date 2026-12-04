@@ -1,4 +1,4 @@
-export const AppName = 'jarvis'
+export const AppName = 'fluxo'
 
 export * from './auth.js'
 export * from './finance/cards.js'

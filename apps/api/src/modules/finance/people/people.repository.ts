@@ -1,4 +1,4 @@
-import type { CreatePersonInput, UpdatePersonInput } from '@jarvis/shared'
+import type { CreatePersonInput, UpdatePersonInput } from '@fluxo/shared'
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { definedOnly, isUniqueViolation } from '../../../core/db/errors.js'
 import { AppError } from '../../../core/errors/app-error.js'

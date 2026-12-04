@@ -8,5 +8,5 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   // O shared exporta .ts direto, então entra no bundle em vez de ser importado em runtime.
-  noExternal: ['@jarvis/shared'],
+  noExternal: ['@fluxo/shared'],
 })

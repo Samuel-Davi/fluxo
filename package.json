@@ -1,5 +1,5 @@
 {
-  "name": "jarvis",
+  "name": "fluxo",
   "version": "1.0.0",
   "devEngines": {
     "packageManager": {
@@ -22,7 +22,7 @@
     "typescript-eslint": "^8.71.2"
   },
   "scripts": {
-    "dev": "pnpm --filter @jarvis/api dev",
+    "dev": "pnpm --filter @fluxo/api dev",
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
     "typecheck": "pnpm -r run typecheck",

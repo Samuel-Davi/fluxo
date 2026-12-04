@@ -1,4 +1,4 @@
-import { cardResponse, createCardInput, idParams, listQuery, updateCardInput } from '@jarvis/shared'
+import { cardResponse, createCardInput, idParams, listQuery, updateCardInput } from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { archiveCard, createCard, listCards, updateCard } from './cards.repository.js'

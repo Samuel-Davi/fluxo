@@ -6,7 +6,7 @@ import { AppError } from '../errors/app-error.js'
 export const ACCESS_TTL_S = 900
 export const SLIDING_DAYS = 7
 export const ABSOLUTE_DAYS = 90
-export const REFRESH_COOKIE = 'jarvis_refresh'
+export const REFRESH_COOKIE = 'fluxo_refresh'
 export const REFRESH_COOKIE_PATH = '/api/auth'
 // Token anterior reapresentado logo depois da troca (duas abas renovando juntas) não é tratado
 // como roubo. Custo: um token roubado reusado dentro desta janela não revoga a sessão.

@@ -1,4 +1,4 @@
-// Schema do Jarvis. Os models entram no passo 0.5.
+// Schema do Fluxo. Os models entram no passo 0.5.
 // Docs: https://pris.ly/d/prisma-schema
 
 generator client {

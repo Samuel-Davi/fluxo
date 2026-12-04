@@ -1,8 +1,8 @@
-# Jarvis — assistente pessoal por voz (finanças + tarefas)
+# Fluxo — finanças e tarefas, com assistente de voz (Jarvis)
 
 ## O que é
 
-Aplicativo pessoal para controlar o dia a dia por voz e por tela: **finanças** (cartões de crédito, parcelas, entradas, gastos divididos) e **atividades** (tasks diárias e projetos longos com % de progresso). O assistente se apresenta como "Jarvis". Um backend próprio guarda os dados com segurança e conversa com a API do Claude.
+Aplicativo pessoal para controlar o dia a dia por voz e por tela: **finanças** (cartões de crédito, parcelas, entradas, gastos divididos) e **atividades** (tasks diárias e projetos longos com % de progresso). O app se chama **Fluxo** (ADR 0010); o assistente de voz que o controla se apresenta como "Jarvis". Um backend próprio guarda os dados com segurança e conversa com a API do Claude.
 
 Objetivo de carreira: este é o projeto central do portfólio do Samuel para conseguir um novo emprego como desenvolvedor. O código deve ser limpo, testado e documentado, e a arquitetura deve permitir novas áreas (notas, hábitos, saúde etc.) sem reescrever o núcleo.
 

@@ -1,6 +1,6 @@
 import swagger from '@fastify/swagger'
 import swaggerUi from '@fastify/swagger-ui'
-import { AppName } from '@jarvis/shared'
+import { AppName } from '@fluxo/shared'
 import Fastify from 'fastify'
 import {
   jsonSchemaTransform,

@@ -1,4 +1,4 @@
-import { meResponse } from '@jarvis/shared'
+import { meResponse } from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { AppError } from '../errors/app-error.js'
 

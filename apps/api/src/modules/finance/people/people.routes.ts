@@ -4,7 +4,7 @@ import {
   idParams,
   listQuery,
   updatePersonInput,
-} from '@jarvis/shared'
+} from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { archivePerson, createPerson, listPeople, updatePerson } from './people.repository.js'

@@ -1,4 +1,4 @@
-import type { CreateCardInput, UpdateCardInput } from '@jarvis/shared'
+import type { CreateCardInput, UpdateCardInput } from '@fluxo/shared'
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { definedOnly, isUniqueViolation } from '../../../core/db/errors.js'
 import { AppError } from '../../../core/errors/app-error.js'

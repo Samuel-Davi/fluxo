@@ -1,6 +1,6 @@
-# Jarvis
+# Fluxo
 
-Assistente pessoal por voz para controlar **finanças** (cartões, parcelas, gastos divididos) e **tarefas/projetos**. Projeto em construção, feito passo a passo.
+App pessoal, com assistente de voz (Jarvis), para controlar **finanças** (cartões, parcelas, gastos divididos) e **tarefas/projetos**. Projeto em construção, feito passo a passo.
 
 ## Estrutura
 
