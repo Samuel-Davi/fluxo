@@ -24,7 +24,7 @@ Antes (até 01/12/2026): fases da IA paga dentro da API. A ordem mudou com os AD
 - [ ] **0.6 CC + VOCÊ — Login e segurança básica.** CC: login por e-mail e senha com JWT e sessão deslizante (ADRs 0004 e 0006), hook de autenticação, refresh token em cookie `httpOnly`, `Secure` e `SameSite=Strict`, proteção contra CSRF nas rotas que leem o cookie (`SameSite` e conferência de `Origin`), CORS com credenciais e lista explícita de origens só para origens diferentes da web (no esqueleto, mesma origem por proxy), rate limit, helmet. VOCÊ: escreve o teste "rota protegida devolve 401 sem token". _Pronto:_ teste verde.
 - [ ] **0.7 CC + VOCÊ — CI e CD.** CC: workflow do GitHub Actions com install, lint, typecheck, test e build, usando Postgres como service, e deploy automático da API e da web quando a `main` passa (ADR 0005). Validar o repasse do `Set-Cookie` pelo rewrite com a API publicada, antes do fluxo de login (ADR 0006). VOCÊ: quebra um teste de propósito e confirma que o pipeline fica vermelho e não publica. _Pronto:_ badge no README e deploy disparado por merge.
 - [ ] **1.5 CC — Cartões e pessoas.** CRUD de Card e Person + seed fictício (BB, Nubank; "Eu", "Ana").
-- [ ] **3.2 CC ou VOCÊ — Deploy rápido** em Render + Supabase (você já fez isso no Grafolão): da API. _Pronto:_ login pela URL pública da API. O repasse `/api/*` pela web (ADR 0006) é validado na Fase 2.
+- [ ] **3.2 CC ou VOCÊ — Deploy rápido** em Render + Neon (ADR 0009): da API. _Pronto:_ login pela URL pública da API. O repasse `/api/*` pela web (ADR 0006) é validado na Fase 2.
 
 ## Fase 2 — Web instalável
 

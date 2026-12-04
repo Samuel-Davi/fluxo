@@ -51,7 +51,7 @@ Antes de cada fase, apresentar um plano curto e esperar OK. Uma branch e um PR p
 - **Web (primeiro front-end, ADR 0005)**: React + Vite + TypeScript (mesma base do Grafolão), responsiva, mobile-first e instalável como PWA, usada no navegador do celular desde o walking skeleton. Testes com Vitest e React Testing Library. Angular fica para um projeto futuro. _Antes do ADR 0005, a web vinha só na Fase 6._
 - **Mobile (adiado, ADR 0005)**: só se a web não bastar. Se vier: React Native com voz nativa (`expo-speech-recognition` e `expo-speech`) e Notifee; Expo (development build) ou RN bare decidido lendo a documentação atual. As versões do setup antigo não valem como verdade; o `NOTES-setup-antigo.md` (criado no passo 0.1, ainda não existe) serve só como referência. _Antes do ADR 0005, o mobile era o primeiro front-end, na Fase 1._
 - **IA (ADR 0007)**: custo zero no uso diário. Regras determinísticas na API; o `jarvis-claps` (repositório separado) é o cliente de voz no PC, com modelo local de reserva, e chama a API com um token próprio (ADR 0008). Na demonstração do portfólio, um LLM na nuvem com tool use (`@anthropic-ai/sdk`, modelo por env `CLAUDE_MODEL`, ou Gemini), só com dados fictícios e desligado por padrão. _Antes do ADR 0007, o Claude interpretava todos os comandos dentro da API._
-- **Deploy**: primeiro Render + Supabase (rápido), com a web repassando `/api/*` para a API na mesma origem (ADR 0006); depois AWS (ECS Fargate + RDS PostgreSQL) com domínio próprio. CI/CD no GitHub Actions, com deploy automático da API e da web.
+- **Deploy**: primeiro Render + Neon (rápido; ADR 0009), com a web repassando `/api/*` para a API na mesma origem (ADR 0006); depois AWS (ECS Fargate + RDS PostgreSQL) com domínio próprio. CI/CD no GitHub Actions, com deploy automático da API e da web.
 - **Fora do MVP**: modo offline e SQLite local. O backend é a fonte da verdade e a voz já exige rede.
 
 ## Estrutura
@@ -107,7 +107,7 @@ Fluxo (ADR 0007): comando digitado na web ou falado ao `jarvis-claps` → `POST 
 ## Roadmap (ordem em `docs/story-map.md`; critérios por passo em `passo-a-passo.md`)
 
 - [ ] **Fase 0 — Decisões e base**: ADRs, schema, migration e seed fictício, roteiro reordenado.
-- [ ] **Fase 1 — Login, cartões e pessoas**: auth, segurança, CI/CD, deploy no Render + Supabase.
+- [ ] **Fase 1 — Login, cartões e pessoas**: auth, segurança, CI/CD, deploy no Render + Neon.
 - [ ] **Fase 2 — Web instalável**: gasto por formulário e lista, usada no celular.
 - [ ] **Fase 3 — Finanças completas**: datas/timezone, fatura, parcelas, divisão, quitação, entradas, alterar, remover, desfazer, telas de fatura. Depois dela, **vitrine v1** (README, currículo, LinkedIn). **Marco: já dá para aplicar a vagas com este projeto.**
 - [ ] **Fase 4 — Comandos por regras**: confirmação, campo de comando na web.

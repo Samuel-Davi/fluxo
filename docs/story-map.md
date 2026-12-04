@@ -24,7 +24,7 @@ Ordem desde 01/12/2026 (ADRs 0007 e 0008). As fatias antigas, com a IA paga dent
 
 ## Fase 1: login, cartões e pessoas
 
-- Login com sessão deslizante, rate limit e helmet (0.6); cartões e pessoas (1.5); CI/CD no GitHub Actions (0.7); deploy da API em Render + Supabase (3.2).
+- Login com sessão deslizante, rate limit e helmet (0.6); cartões e pessoas (1.5); CI/CD no GitHub Actions (0.7); deploy da API em Render + Neon (3.2).
 - Pronto: login pela URL pública da API.
 
 ## Fase 2: web instalável
