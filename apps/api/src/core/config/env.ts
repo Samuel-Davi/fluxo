@@ -7,8 +7,16 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.url(),
 
-  // Usados a partir do 0.6 (auth) e da Fase 1 (agente).
-  JWT_SECRET: z.string().min(32).optional(),
+  JWT_SECRET: z.string().min(32),
+  // Origem da web (mesma origem por proxy, ADR 0006): conferida em renovar e sair.
+  APP_ORIGIN: z.url().default('http://localhost:5173'),
+  // Quantos proxies na frente da API são confiáveis (0 = nenhum). Nunca `true`: com ele,
+  // o IP vem do X-Forwarded-For que o cliente escreve e o rate limit é contornado.
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  // Desligado só nos testes que não tratam de limite de tentativas.
+  RATE_LIMIT_ENABLED: z.stringbool().default(true),
+
+  // Demonstração com LLM (ADR 0007, fase 6).
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
   CLAUDE_MODEL: z.string().default('claude-haiku-5-5'),
 })

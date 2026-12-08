@@ -1,4 +1,4 @@
-// Schema do Jarvis. Os models entram no passo 0.5.
+// Schema do Fluxo. Os models entram no passo 0.5.
 // Docs: https://pris.ly/d/prisma-schema
 
 generator client {
@@ -85,12 +85,13 @@ model Card {
 
 // Pessoas com quem se divide gasto. O próprio usuário é uma Person com isSelf = true.
 model Person {
-  id      String   @id @default(uuid())
-  userId  String
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name    String // "Eu", "Juan", "Papai"
-  aliases String[] @default([])
-  isSelf  Boolean  @default(false) // no máximo uma por usuário (validar em serviço)
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String // "Eu", "Juan", "Papai"
+  aliases    String[]  @default([])
+  isSelf     Boolean   @default(false) // no máximo uma por usuário (validar em serviço)
+  archivedAt DateTime? @db.Timestamptz(3)
 
   shares Share[]
 

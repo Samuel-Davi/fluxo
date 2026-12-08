@@ -1,14 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from '../../app.js'
-import { loadEnv } from '../config/env.js'
+import { testEnv } from '../../test/db.js'
 
 describe('GET /health', () => {
   let app: Awaited<ReturnType<typeof buildApp>>
 
   beforeAll(async () => {
-    app = await buildApp(
-      loadEnv({ NODE_ENV: 'test', DATABASE_URL: 'postgresql://test:test@localhost:5432/test' }),
-    )
+    app = await buildApp(testEnv())
   })
 
   afterAll(async () => {

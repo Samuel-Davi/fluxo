@@ -1,4 +1,4 @@
-# Estado atual do Jarvis
+# Estado atual do Fluxo
 
 Inventário feito em 25/10/2026 na branch `fase-0` (último commit `742bc1d`, mais uma alteração ainda não commitada em `apps/api/prisma/schema.prisma`). Só leitura: os comandos rodados foram `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` e `prisma validate`.
 
@@ -20,9 +20,9 @@ Inventário feito em 25/10/2026 na branch `fase-0` (último commit `742bc1d`, ma
 | ORM                  | Prisma 7.10.1, gerador `prisma-client` (ESM) com driver adapter `@prisma/adapter-pg`     | `apps/api/prisma/schema.prisma`, `apps/api/prisma.config.ts`, `apps/api/src/core/db/prisma.ts` |
 | Testes               | Vitest 5                                                                                 | `apps/api/vitest.config.ts`                                                                    |
 | Lint/format          | ESLint 10 + typescript-eslint (type-checked) + Prettier 3                                | `eslint.config.js`, `.prettierrc.json`                                                         |
-| Build                | tsup (bundle ESM de `src/server.ts`, inclui `@jarvis/shared` no bundle)                  | `apps/api/tsup.config.ts`                                                                      |
+| Build                | tsup (bundle ESM de `src/server.ts`, inclui `@fluxo/shared` no bundle)                   | `apps/api/tsup.config.ts`                                                                      |
 | Dev                  | `tsx watch`                                                                              | `apps/api/package.json`                                                                        |
-| Pacote compartilhado | `@jarvis/shared` exporta só `AppName = "jarvis"`                                         | `packages/shared/src/index.ts`                                                                 |
+| Pacote compartilhado | `@fluxo/shared` exporta só `AppName = "fluxo"`                                           | `packages/shared/src/index.ts`                                                                 |
 
 **Como roda localmente** (`README.md`, `package.json`, `apps/api/package.json`):
 
@@ -119,7 +119,7 @@ Não há código de LLM, voz ou assistente. O que existe é só preparação:
 
 - **TODO/FIXME/HACK no código:** não encontrei. As únicas ocorrências de "TODO" são o valor do enum `TaskStatus.TODO` (`schema.prisma:239` e `:285`).
 - **Schema não commitado e sem migration** (passo 0.5 em andamento). O comentário da linha 1 do schema ("Os models entram no passo 0.5") ficou desatualizado.
-- **Client Prisma desatualizado** em `apps/api/src/generated/prisma` (sem models). Precisa de `pnpm --filter @jarvis/api db:generate` depois da migration.
+- **Client Prisma desatualizado** em `apps/api/src/generated/prisma` (sem models). Precisa de `pnpm --filter @fluxo/api db:generate` depois da migration.
 - **Conexão com o banco não ligada:** `createPrismaClient` existe mas não é usado pelo `app.ts` nem pelo `server.ts`; `/health` não verifica o banco.
 - **Formatação:** `format:check` falha (seção 5).
 - **Checklist do `passo-a-passo.md` todo desmarcado**, embora 0.2 a 0.4 pareçam feitos (repo, monorepo e boilerplate existem e `/health` responde em teste).
@@ -131,7 +131,7 @@ Não há código de LLM, voz ou assistente. O que existe é só preparação:
 
 ## 8. Dívidas e riscos
 
-- **Segredos no código:** não encontrei segredo real versionado. `apps/api/.env` existe localmente, mas é ignorado pelo git (`.gitignore:5`), assim como `dist` e `src/generated`. A senha `jarvis/jarvis` do Postgres está em `docker-compose.yml` e `.env.example`, aceitável só para desenvolvimento local.
+- **Segredos no código:** não encontrei segredo real versionado. `apps/api/.env` existe localmente, mas é ignorado pelo git (`.gitignore:5`), assim como `dist` e `src/generated`. A senha `fluxo/fluxo` do Postgres está em `docker-compose.yml` e `.env.example`, aceitável só para desenvolvimento local.
 - **`prisma.config.ts:10`** usa `process.env['DATABASE_URL'] ?? ''`: sem a variável, o Prisma CLI recebe URL vazia em vez de falhar com mensagem clara.
 - **Swagger UI sempre exposto** em `/docs`, inclusive com `NODE_ENV=production` (`apps/api/src/app.ts:28`).
 - **Sem CORS, helmet, rate limit nem autenticação** (passo 0.6). `HOST` padrão `0.0.0.0`.
@@ -160,7 +160,7 @@ Não há código de LLM, voz ou assistente. O que existe é só preparação:
 | Template de recorrência em JSON                                | `schema.prisma:230`                                                                                            | Sem validação de formato no banco                                                                                          |
 | IDs UUID gerados pelo Prisma                                   | todos os models                                                                                                |                                                                                                                            |
 | Client Prisma gerado dentro de `src/` e fora do git            | `schema.prisma:6`, `.gitignore:14`                                                                             | Exige `prisma generate` no install/CI (já está no `postinstall`)                                                           |
-| `@jarvis/shared` exporta `.ts` cru e entra no bundle da API    | `packages/shared/package.json`, `apps/api/tsup.config.ts:10-11`                                                | Pode não funcionar igual no Metro (mobile)                                                                                 |
+| `@fluxo/shared` exporta `.ts` cru e entra no bundle da API     | `packages/shared/package.json`, `apps/api/tsup.config.ts:10-11`                                                | Pode não funcionar igual no Metro (mobile)                                                                                 |
 | Modelo padrão `claude-haiku-5-5`                               | `env.ts:13`                                                                                                    |                                                                                                                            |
 | Porta 3333                                                     | `env.ts:6`, `.env.example`                                                                                     |                                                                                                                            |
 
