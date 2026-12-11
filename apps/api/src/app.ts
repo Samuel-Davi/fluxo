@@ -18,6 +18,7 @@ import { healthRoutes } from './core/health/health.routes.js'
 import { securityPlugin } from './core/security/security.plugin.js'
 import { cardsRoutes } from './modules/finance/cards/cards.routes.js'
 import { peopleRoutes } from './modules/finance/people/people.routes.js'
+import { expensesRoutes } from './modules/finance/transactions/expenses.routes.js'
 
 export async function buildApp(env: Env) {
   const app = Fastify({
@@ -51,6 +52,7 @@ export async function buildApp(env: Env) {
   await app.register(meRoutes)
   await app.register(cardsRoutes, { prefix: '/api/cards' })
   await app.register(peopleRoutes, { prefix: '/api/people' })
+  await app.register(expensesRoutes, { prefix: '/api/expenses' })
 
   return app
 }
