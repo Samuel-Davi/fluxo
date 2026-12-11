@@ -25,6 +25,10 @@ não a conta. Um login certo zera o contador. O limite por IP continua.
 - Quem souber o e-mail pode impedir novos logins por até 15 minutos. Sessões
   abertas continuam, porque a renovação não passa por esse limite.
 - O contador fica em memória: zera quando o serviço reinicia e não serviria para
-  mais de uma instância (rever na ida para a AWS). Há um teto de 10 mil e-mails,
-  e acima dele os mais antigos saem.
+  mais de uma instância (rever na ida para a AWS). Há um teto de 10 mil e-mails:
+  acima dele saem só contas já liberadas, nunca um bloqueio ativo, e se não sobrar
+  vaga o e-mail novo deixa de ser contado.
+- Inundar a API com e-mails inventados pela web não é barrado pelo IP (ver acima)
+  e cada tentativa gasta CPU no hash da senha; um teto global de tentativas por
+  minuto ou o segredo entre a Vercel e a API resolveriam.
 - O segredo entre a Vercel e a API e um segundo fator ficam como melhorias.

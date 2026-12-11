@@ -21,6 +21,13 @@ describe('limite de login por conta', () => {
     expect(throttle.attempt('b@x.com', t0)).toBeNull()
   })
 
+  it('inundar com e-mails inventados não apaga o bloqueio de uma conta', () => {
+    const throttle = createLoginThrottle(100)
+    for (let i = 0; i <= LOGIN_ATTEMPTS; i++) throttle.attempt('vitima@x.com', t0)
+    for (let i = 0; i < 1000; i++) throttle.attempt(`${i}@x.com`, t0)
+    expect(throttle.attempt('vitima@x.com', t0)).not.toBeNull()
+  })
+
   it('não cresce sem limite com e-mails inventados', () => {
     const throttle = createLoginThrottle(100)
     for (let i = 0; i < 1000; i++) throttle.attempt(`${i}@x.com`, t0)
