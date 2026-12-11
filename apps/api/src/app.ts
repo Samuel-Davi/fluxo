@@ -48,7 +48,11 @@ export async function buildApp(env: Env) {
 
   await app.register(healthRoutes)
   await app.register(authPlugin, { jwtSecret: env.JWT_SECRET })
-  await app.register(authRoutes, { prefix: '/api/auth', appOrigin: env.APP_ORIGIN })
+  await app.register(authRoutes, {
+    prefix: '/api/auth',
+    appOrigin: env.APP_ORIGIN,
+    rateLimit: env.RATE_LIMIT_ENABLED,
+  })
   await app.register(meRoutes)
   await app.register(cardsRoutes, { prefix: '/api/cards' })
   await app.register(peopleRoutes, { prefix: '/api/people' })

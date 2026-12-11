@@ -2,6 +2,7 @@ import { loginInput, tokenResponse } from '@fluxo/shared'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { AppError } from '../errors/app-error.js'
+import { createLoginThrottle } from './login-throttle.js'
 import { hashPassword, verifyPassword } from './password.js'
 import {
   ACCESS_TTL_S,
@@ -37,7 +38,13 @@ function setRefreshCookie(reply: FastifyReply, token: string) {
 }
 
 // Registrado com prefixo /api/auth (ADR 0006: o cookie só vai para estas rotas).
-export const authRoutes: FastifyPluginCallbackZod<{ appOrigin: string }> = (app, opts, done) => {
+export const authRoutes: FastifyPluginCallbackZod<{ appOrigin: string; rateLimit: boolean }> = (
+  app,
+  opts,
+  done,
+) => {
+  const throttle = createLoginThrottle()
+
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('cache-control', 'no-store')
   })
@@ -55,11 +62,19 @@ export const authRoutes: FastifyPluginCallbackZod<{ appOrigin: string }> = (app,
     },
     async (request, reply) => {
       const { email, password } = request.body
+      // Vale também para e-mail inexistente, para o bloqueio não revelar quais contas existem.
+      const waitSeconds = opts.rateLimit ? throttle.attempt(email) : null
+      if (waitSeconds !== null) {
+        reply.header('retry-after', waitSeconds)
+        const minutes = Math.ceil(waitSeconds / 60)
+        throw new AppError(429, 'RATE_LIMITED', `Muitas tentativas. Tente em ${minutes} min.`)
+      }
       const user = await app.prisma.user.findUnique({ where: { email } })
       const ok = await verifyPassword(user?.passwordHash ?? (await dummyHash), password)
       if (!user || !ok) {
         throw new AppError(401, 'INVALID_CREDENTIALS', 'E-mail ou senha inválidos.')
       }
+      throttle.succeed(email)
       const device = request.headers['user-agent']?.slice(0, 200)
       const { refreshToken } = await createSession(app.prisma, user.id, new Date(), device)
       setRefreshCookie(reply, refreshToken)
