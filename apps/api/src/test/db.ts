@@ -3,7 +3,7 @@ import { loadEnv, type Env } from '../core/config/env.js'
 import type { PrismaClient } from '../generated/prisma/client.js'
 
 export const TEST_DATABASE_URL =
-  process.env['TEST_DATABASE_URL'] ?? 'postgresql://fluxo:fluxo@localhost:5432/fluxo_test'
+  process.env['TEST_DATABASE_URL'] ?? 'postgresql://fluxo:fluxo@localhost:5555/fluxo_test'
 
 // Env dos testes: banco de teste e segredo fictício.
 export function testEnv(overrides: Record<string, string> = {}): Env {
