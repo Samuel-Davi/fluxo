@@ -4,3 +4,4 @@ pnpm-lock.yaml
 **/generated
 .claude
 .superpowers
+.vercel

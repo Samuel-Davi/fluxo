@@ -13,3 +13,4 @@ dist
 coverage
 **/src/generated
 /passo-a-passo.md
+.vercel
