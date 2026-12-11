@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from './auth/AuthContext.js'
+import { ExpensesSection } from './expenses/ExpensesSection.js'
 
-// Os gastos entram aqui na Task 5.
 export function HomePage() {
   const { logout } = useAuth()
   const [error, setError] = useState('')
@@ -18,6 +18,7 @@ export function HomePage() {
         </button>
       </header>
       {error && <p role="alert">{error}</p>}
+      <ExpensesSection />
     </main>
   )
 }
