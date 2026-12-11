@@ -36,9 +36,10 @@ pnpm dev          # API em http://localhost:3333
 ## Produção
 
 - API: <https://fluxo-jkrs.onrender.com> (`GET /health`). Fica no plano gratuito do Render, que dorme após um tempo parado: a primeira chamada pode levar cerca de um minuto.
-- Banco: PostgreSQL no Neon, com a URL direta (sem `-pooler`) em `DATABASE_URL` ([ADR 0009](docs/adr/0009-banco-no-neon.md)).
+- Banco: PostgreSQL no Neon, com a URL direta (sem `-pooler`) em `DATABASE_URL` ([ADR 0009](docs/adr/0009-banco-no-neon.md)). Acrescente `connect_timeout=15` à URL: o Neon desliga o banco quando fica parado, e os 5 segundos padrão do Prisma não bastam para ele acordar no build (`P1001`).
 - Deploy: o job `deploy` do GitHub Actions chama o Deploy Hook do Render quando a `main` passa no CI. O build aplica as migrations (`prisma migrate deploy`).
-- Variáveis no Render: `NODE_ENV`, `DATABASE_URL`, `JWT_SECRET`, `APP_ORIGIN`, `TRUST_PROXY` e `LOG_LEVEL` (valores só no painel, nunca no repositório).
+- Variáveis no Render: `NODE_ENV`, `DATABASE_URL`, `JWT_SECRET`, `APP_ORIGIN`, `TRUST_PROXY` e `LOG_LEVEL` (segredos só no painel, nunca no repositório).
+- `TRUST_PROXY=3`: número de proxies na frente da API no Render. Menor que o real, o limite de login conta o IP de um proxy e fica fraco; maior, aceita `X-Forwarded-For` forjado. Para conferir, mande 10 logins errados e depois 10 com o cabeçalho forjado: o esperado é `401` cinco vezes e `429` em todas as seguintes.
 - Usuário inicial: `pnpm --filter @fluxo/api db:seed` com `DATABASE_URL`, `SEED_USER_EMAIL` e `SEED_USER_PASSWORD` só no ambiente do comando. O seed também cria cartões e pessoas fictícios.
 
 ## Scripts
