@@ -16,6 +16,7 @@
     "@types/node": "^24.19.2",
     "eslint": "^10.13.0",
     "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.13.0",
     "prettier": "^3.9.10",
     "typescript": "6.0.3",
@@ -23,6 +24,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @fluxo/api dev",
+    "dev:web": "pnpm --filter @fluxo/web dev",
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
     "typecheck": "pnpm -r run typecheck",
