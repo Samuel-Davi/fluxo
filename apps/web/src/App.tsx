@@ -1,14 +1,19 @@
-import { Route, Routes } from 'react-router'
-
-// Telas provisórias: o login e os gastos entram nas Tasks 4 e 5.
-const Home = () => <h1>Fluxo</h1>
-const Login = () => <h1>Entrar</h1>
+import { Navigate, Route, Routes } from 'react-router'
+import { AuthProvider } from './auth/AuthProvider.js'
+import { LoginPage } from './auth/LoginPage.js'
+import { RequireAuth } from './auth/RequireAuth.js'
+import { HomePage } from './HomePage.js'
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/" element={<Home />} />
-    </Routes>
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<RequireAuth />}>
+          <Route path="/" element={<HomePage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AuthProvider>
   )
 }
