@@ -70,3 +70,11 @@ Schemas em `packages/shared/src/finance/`; `repository/` e rotas em `modules/fin
 Revisão da branch com Opus; corrigir o que for crítico ou importante; testes; conferir as telas no Chrome com o usuário fictício; abrir o PR.
 
 ## Decisões tomadas na execução
+
+**Task 1**
+
+- `DomainError` fica em `core/errors/domain-error.ts`: o `core` não importa de `modules/`. Códigos: `INVALID_INSTALLMENTS` e `INVALID_SPLIT`.
+- Divisão igual, percentual e por parcela usam o mesmo arredondamento (`domain/proportional.ts`): cada parte para baixo, centavos que sobram para as maiores frações, empate para quem vem antes. Na divisão igual, os primeiros da lista pagam o centavo a mais.
+- Divisão com "resto para mim": repetir a pessoa do resto nas entradas é erro (pessoa repetida).
+- Fechamento e vencimento podem cair no mesmo dia em fevereiro (ex.: dias 29 e 30), por decidir o mês pelos dias configurados.
+- `allocateInvoice` não valida os dias (1 a 31) nem o formato da data: isso é do zod na borda da API.
