@@ -1,5 +1,6 @@
-import { spendingQuery, spendingResponse } from '@fluxo/shared'
+import { overviewResponse, spendingQuery, spendingResponse } from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
+import { overview } from './overview.repository.js'
 import { spending } from './reports.repository.js'
 
 export const reportsRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
@@ -15,6 +16,18 @@ export const reportsRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
       },
     },
     (request) => spending(app.prisma, request.user.id, request.query),
+  )
+  app.get(
+    '/overview',
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['reports'],
+        summary: 'Resumo: próxima fatura de cada cartão, quem te deve e gastos do mês por semana',
+        response: { 200: overviewResponse },
+      },
+    },
+    (request) => overview(app.prisma, request.user.id),
   )
   done()
 }

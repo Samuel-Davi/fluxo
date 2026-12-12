@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.js'
 import { fakeApi, session, unauthorized } from './test/fake-api.js'
+import { overview } from './test/overview.js'
 
 const open = (path = '/') =>
   render(
@@ -24,7 +25,10 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('App', () => {
   it('com sessão válida, abre a tela inicial', async () => {
-    fakeApi((path) => (path === '/api/auth/refresh' ? session() : { status: 200, body: [] }))
+    fakeApi((path) => {
+      if (path === '/api/auth/refresh') return session()
+      return path === '/api/overview' ? overview : { status: 200, body: [] }
+    })
     open()
     expect(await screen.findByRole('heading', { name: /Fluxo/ })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Sair' })).toBeDefined()
@@ -55,6 +59,7 @@ describe('App', () => {
     const calls = fakeApi((path) => {
       if (path === '/api/auth/login') return session()
       if (path === '/api/auth/logout') return { status: 204 }
+      if (path === '/api/overview') return overview
       return path === '/api/auth/refresh' ? unauthorized : { status: 200, body: [] }
     })
     open('/login')

@@ -3,18 +3,21 @@ import { NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from './auth/AuthContext.js'
 import { useHideValues } from './ui/hideValues.js'
 import { Icon, type IconName } from './ui/Icon.js'
+import { useTheme } from './ui/theme.js'
 
 const TABS: { to: string; label: string; title: string; icon: IconName }[] = [
-  { to: '/', label: 'Início', title: 'Olá! Este é o seu Fluxo', icon: 'home' },
+  { to: '/', label: 'Início', title: 'Seu Fluxo', icon: 'home' },
   { to: '/faturas', label: 'Faturas', title: 'Faturas', icon: 'invoice' },
-  { to: '/gasto', label: 'Gasto', title: 'Novo gasto', icon: 'plus' },
+  { to: '/gasto', label: 'Novo gasto', title: 'Novo gasto', icon: 'plus' },
+  { to: '/gastos', label: 'Gastos', title: 'Gastos', icon: 'list' },
   { to: '/entradas', label: 'Entradas', title: 'Entradas', icon: 'income' },
 ]
 
-// Moldura das telas logadas: cabeçalho, rota atual e a navegação fixa embaixo.
+// Moldura das telas logadas: cabeçalho, rota atual e a navegação flutuante embaixo (barra lateral no computador).
 export function Layout() {
   const { logout } = useAuth()
   const { hidden, toggle } = useHideValues()
+  const { dark, toggle: toggleTheme } = useTheme()
   const { pathname } = useLocation()
   const [error, setError] = useState('')
   const title = TABS.find((tab) => tab.to === pathname)?.title ?? 'Fluxo'
@@ -24,6 +27,14 @@ export function Layout() {
       <header className="appbar">
         <div>
           <h1>{title}</h1>
+          <button
+            type="button"
+            className="round"
+            aria-label={dark ? 'Usar tema claro' : 'Usar tema escuro'}
+            onClick={toggleTheme}
+          >
+            <Icon name={dark ? 'sun' : 'moon'} />
+          </button>
           <button
             type="button"
             className="round"
@@ -51,12 +62,13 @@ export function Layout() {
         </div>
       </main>
       <nav className="tabs" aria-label="Principal">
+        <strong className="sidebar-name">Fluxo</strong>
         {TABS.map((tab) => (
-          <NavLink key={tab.to} to={tab.to} end>
+          <NavLink key={tab.to} to={tab.to} end title={tab.label}>
             <span>
               <Icon name={tab.icon} />
             </span>
-            {tab.label}
+            <b>{tab.label}</b>
           </NavLink>
         ))}
       </nav>

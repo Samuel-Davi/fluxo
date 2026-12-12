@@ -10,6 +10,9 @@ const StartPage = lazy(() => import('./home/StartPage.js').then((m) => ({ defaul
 const NewExpensePage = lazy(() =>
   import('./expenses/NewExpensePage.js').then((m) => ({ default: m.NewExpensePage })),
 )
+const ExpensesPage = lazy(() =>
+  import('./expenses/ExpensesPage.js').then((m) => ({ default: m.ExpensesPage })),
+)
 const InvoicesPage = lazy(() =>
   import('./invoices/InvoicesPage.js').then((m) => ({ default: m.InvoicesPage })),
 )
@@ -27,6 +30,7 @@ export function App() {
             <Route element={<Layout />}>
               <Route path="/" element={<StartPage />} />
               <Route path="/gasto" element={<NewExpensePage />} />
+              <Route path="/gastos" element={<ExpensesPage />} />
               <Route path="/faturas" element={<InvoicesPage />} />
               <Route path="/entradas" element={<IncomesPage />} />
             </Route>

@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { useFinanceApp } from '../../../test/app.js'
+import { todayIn } from '../domain/calendar.js'
+
+type Totals = { totalCents: number; paidCents: number; missingCents: number }
+type Overview = Totals & {
+  month: string
+  cards: (Totals & { invoiceId: string; cardName: string; dueDate: string })[]
+  owed: {
+    totalCents: number
+    debts: { personName: string; cardName: string; dueDate: string; missingCents: number }[]
+  }
+  weeks: { startDay: number; endDay: number; totalCents: number }[]
+}
+
+describe('resumo geral', () => {
+  const ctx = useFinanceApp()
+  const overview = async () => (await ctx.me.call<Overview>('GET', '/api/overview')).body
+  const month = todayIn('America/Manaus', new Date()).slice(0, 7)
+
+  it('soma a próxima fatura em aberto de cada cartão, por ordem de vencimento', async () => {
+    const other = await ctx.me.card('Outro', 20, 27)
+    await ctx.me.expense({ totalCents: 700, purchaseDate: '2020-01-01' }) // vencida: fica de fora
+    const first = await ctx.me.expense({ totalCents: 1000, purchaseDate: '2099-03-01' })
+    await ctx.me.expense({ totalCents: 2000, purchaseDate: '2099-04-01' })
+    await ctx.me.expense({ cardId: other, totalCents: 300, purchaseDate: '2099-03-01' })
+    await ctx.me.settle(first.installments[0]!.shares[0]!.id, 400)
+
+    const body = await overview()
+    expect(body.cards).toMatchObject([
+      { cardName: 'Cartão Fictício', dueDate: '2099-03-10', totalCents: 1000, missingCents: 600 },
+      { cardName: 'Outro', dueDate: '2099-03-27', totalCents: 300, missingCents: 300 },
+    ])
+    expect(body).toMatchObject({ totalCents: 1300, paidCents: 400, missingCents: 900 })
+
+    await ctx.me.settle(first.installments[0]!.shares[0]!.id, 600)
+    expect((await overview()).cards.map((c) => c.dueDate)).toEqual(['2099-03-27', '2099-04-10'])
+  })
+
+  it('quem te deve: uma dívida por pessoa e fatura, só dos outros', async () => {
+    const ana = await ctx.me.person('Ana')
+    const eu = (await ctx.me.expense({ purchaseDate: '2099-03-01' })).shares[0]!.personId
+    await ctx.me.expense({
+      totalCents: 500,
+      purchaseDate: '2099-03-01',
+      split: { mode: 'equal', personIds: [eu, ana] },
+    })
+    const other = await ctx.me.card('Outro', 20, 27)
+    await ctx.me.expense({
+      cardId: other,
+      totalCents: 900,
+      purchaseDate: '2099-03-01',
+      split: { mode: 'equal', personIds: [eu, ana] },
+    })
+
+    const [invoice] = (await overview()).cards
+    expect((await overview()).owed).toMatchObject({
+      totalCents: 700,
+      debts: [
+        { personId: ana, cardName: 'Outro', dueDate: '2099-03-27', missingCents: 450 },
+        {
+          personId: ana,
+          personName: 'Ana',
+          invoiceId: invoice!.invoiceId,
+          cardId: ctx.me.cardId,
+          missingCents: 250,
+        },
+      ],
+    })
+  })
+
+  it('gastos do mês por semana, sem os removidos', async () => {
+    await ctx.me.expense({ totalCents: 100, purchaseDate: `${month}-02` })
+    await ctx.me.expense({ totalCents: 30, purchaseDate: `${month}-07` })
+    await ctx.me.expense({ totalCents: 200, purchaseDate: `${month}-08` })
+    const last = await ctx.me.expense({ totalCents: 400, purchaseDate: `${month}-28` })
+    await ctx.me.call('DELETE', `/api/expenses/${last.id}`)
+    await ctx.me.expense({ totalCents: 999, purchaseDate: '2020-01-02' })
+
+    const body = await overview()
+    expect(body.month).toBe(month)
+    expect(body.weeks.map((w) => [w.startDay, w.totalCents])).toEqual([
+      [1, 130],
+      [8, 200],
+      [15, 0],
+      [22, 0],
+    ])
+  })
+
+  it('sem nada, tudo zerado; e só para quem está logado', async () => {
+    expect(await overview()).toMatchObject({
+      totalCents: 0,
+      cards: [],
+      owed: { totalCents: 0, debts: [] },
+    })
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/overview' })).statusCode).toBe(401)
+  })
+})

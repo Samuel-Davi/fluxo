@@ -44,19 +44,32 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('gastos', () => {
   it('mostra os gastos existentes com o número de parcelas', async () => {
-    openApp('/', { 'GET /api/expenses': list })
+    openApp('/gastos', { 'GET /api/expenses': list })
     expect(await screen.findByText('Mercado')).toBeDefined()
     expect(screen.getByRole('listitem').textContent).toContain('2x')
   })
 
+  it('na linha do tempo, cada dia aparece uma vez', async () => {
+    const at = (id: string, purchaseDate: string) => ({ ...expense, id, purchaseDate })
+    openApp('/gastos', {
+      'GET /api/expenses': {
+        status: 200,
+        body: [at('a', '2026-12-10'), at('b', '2026-12-10'), at('c', '2026-11-02')],
+      },
+    })
+    const items = await screen.findAllByRole('listitem')
+    expect(items.map((li) => li.querySelector('.day')?.textContent)).toEqual(['10dez', '', '02nov'])
+    expect(items[1]!.textContent).toContain('10/12/2026')
+  })
+
   it('lista vazia e falha ao carregar têm mensagem própria', async () => {
-    openApp('/', {})
+    openApp('/gastos', {})
     expect(await screen.findByText('Nenhum gasto ainda.')).toBeDefined()
   })
 
   it('erro ao carregar permite tentar de novo', async () => {
     let fail = true
-    openApp('/', {
+    openApp('/gastos', {
       'GET /api/expenses': () =>
         Promise.resolve(
           fail ? { status: 500, body: { error: { code: 'X', message: 'Erro interno.' } } } : list,
@@ -120,7 +133,7 @@ describe('gastos', () => {
     expect(screen.queryByLabelText('Bia')).toBeNull()
   })
 
-  it('salvar volta ao Início com Desfazer, que não reaparece depois', async () => {
+  it('salvar leva aos Gastos com Desfazer, que não reaparece depois', async () => {
     openApp('/gasto', {
       'POST /api/expenses': { status: 201, body: expense },
       'GET /api/expenses': list,
@@ -134,7 +147,7 @@ describe('gastos', () => {
     const tabs = within(screen.getByRole('navigation', { name: 'Principal' }))
     await user.click(tabs.getByRole('link', { name: 'Faturas' }))
     await screen.findByText('Nenhuma fatura ainda.')
-    await user.click(tabs.getByRole('link', { name: 'Início' }))
+    await user.click(tabs.getByRole('link', { name: 'Gastos' }))
     await screen.findByText('Mercado')
     expect(screen.queryByText('Gasto salvo.')).toBeNull()
   })
@@ -225,7 +238,7 @@ describe('gastos', () => {
   })
 
   it('editar preenche a divisão atual e manda PATCH', async () => {
-    const { writes } = openApp('/', {
+    const { writes } = openApp('/gastos', {
       'GET /api/expenses': list,
       'GET /api/expenses/e1': detail([
         { personId: 'p1', personName: 'Eu', amountCents: 3000 },
@@ -265,7 +278,7 @@ describe('gastos', () => {
   it('remover pede confirmação e desfazer não manda corpo nem content-type', async () => {
     const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
     vi.stubGlobal('confirm', confirm)
-    const { writes } = openApp('/', {
+    const { writes } = openApp('/gastos', {
       'GET /api/expenses': list,
       'DELETE /api/expenses/e1': { status: 204 },
       'POST /api/undo': { status: 200, body: { undone: true } },
@@ -289,7 +302,7 @@ describe('gastos', () => {
 
   it('gasto com quitação: remover mostra a mensagem da API', async () => {
     vi.stubGlobal('confirm', () => true)
-    openApp('/', { 'GET /api/expenses': list, 'DELETE /api/expenses/e1': conflict })
+    openApp('/gastos', { 'GET /api/expenses': list, 'DELETE /api/expenses/e1': conflict })
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Remover' }))
 
@@ -303,7 +316,7 @@ describe('gastos', () => {
     ]
     let first = true
     let finish = () => {}
-    openApp('/', {
+    openApp('/gastos', {
       'GET /api/expenses': list,
       'GET /api/expenses/e1': () => {
         if (first) {
@@ -328,7 +341,7 @@ describe('gastos', () => {
 
   it('editar mantém cartão e pessoa arquivados que já estão no gasto', async () => {
     const old = '2026-01-01T00:00:00.000Z'
-    openApp('/', {
+    openApp('/gastos', {
       'GET /api/expenses': { status: 200, body: [{ ...expense, cardId: 'c9' }] },
       'GET /api/cards?includeArchived=true': {
         status: 200,

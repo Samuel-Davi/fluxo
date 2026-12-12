@@ -6,6 +6,7 @@ import type {
   IncomeResponse,
   InvoiceDetailResponse,
   InvoiceResponse,
+  OverviewResponse,
   PersonResponse,
 } from '@fluxo/shared'
 
@@ -22,3 +23,4 @@ export type ExpenseDetail = Json<ExpenseDetailResponse>
 export type Income = Json<IncomeResponse>
 export type Invoice = InvoiceResponse
 export type InvoiceDetail = InvoiceDetailResponse
+export type Overview = OverviewResponse
