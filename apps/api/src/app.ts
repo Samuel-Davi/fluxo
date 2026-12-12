@@ -20,6 +20,7 @@ import { catalogRoutes } from './modules/finance/catalog/catalog.routes.js'
 import { invoicesRoutes } from './modules/finance/invoices/invoices.routes.js'
 import { reportsRoutes } from './modules/finance/reports/reports.routes.js'
 import { incomesRoutes } from './modules/finance/transactions/incomes.routes.js'
+import { recurringRoutes } from './modules/finance/recurring/recurring.routes.js'
 import { undoRoutes } from './modules/finance/undo/undo.routes.js'
 import { cardsRoutes } from './modules/finance/cards/cards.routes.js'
 import { peopleRoutes } from './modules/finance/people/people.routes.js'
@@ -62,6 +63,7 @@ export async function buildApp(env: Env) {
   await app.register(cardsRoutes, { prefix: '/api/cards' })
   await app.register(peopleRoutes, { prefix: '/api/people' })
   await app.register(expensesRoutes, { prefix: '/api/expenses' })
+  await app.register(recurringRoutes, { prefix: '/api/recurring' })
   await app.register(incomesRoutes, { prefix: '/api/incomes' })
   await app.register(invoicesRoutes, { prefix: '/api' })
   await app.register(catalogRoutes, { prefix: '/api' })

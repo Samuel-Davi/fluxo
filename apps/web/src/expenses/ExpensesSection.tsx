@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formatDate } from '../lib/date.js'
-import type { Card, Expense, ExpenseDetail, Person } from '../lib/types.js'
+import type { Card, Expense, ExpenseDetail, Person, RecurringRule } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
 import { BankIcon } from '../ui/BankIcon.js'
 import { useMoney } from '../ui/hideValues.js'
@@ -8,6 +8,7 @@ import { RemoveButton } from '../ui/RemoveButton.js'
 import { Status } from '../ui/Status.js'
 import { useUndo } from '../ui/useUndo.js'
 import { ExpenseForm } from './ExpenseForm.js'
+import { RecurringList } from './RecurringList.js'
 
 type Props = {
   written?: string | undefined // aviso de um gasto recém-salvo
@@ -21,11 +22,13 @@ export function ExpensesSection({ written }: Props) {
   const cards = useFetch<Card[]>('/api/cards?includeArchived=true')
   const people = useFetch<Person[]>('/api/people?includeArchived=true')
   const expenses = useFetch<Expense[]>('/api/expenses')
+  const rules = useFetch<RecurringRule[]>('/api/recurring')
   const [editing, setEditing] = useState<string | null>(null)
   const detail = useFetch<ExpenseDetail>(editing && `/api/expenses/${editing}`)
   const undo = useUndo(() => {
     setEditing(null)
     expenses.reload()
+    rules.reload()
   }, written)
 
   function saved(text: string) {
@@ -53,6 +56,20 @@ export function ExpensesSection({ written }: Props) {
   return (
     <>
       {undo.banner}
+      {rules.error && <Status error={rules.error} onRetry={rules.reload} />}
+      {rules.data && rules.data.length > 0 && (
+        <RecurringList
+          rules={rules.data}
+          cards={cards.data}
+          people={people.data}
+          onChanged={(text) => {
+            rules.reload()
+            expenses.reload()
+            // Sem Desfazer: ele reverteria a ação anterior, não esta.
+            undo.unchanged(text)
+          }}
+        />
+      )}
       {expenses.data.length === 0 && <p className="empty">Nenhum gasto ainda.</p>}
       <ul className="timeline">
         {expenses.data.map((expense, index) => (

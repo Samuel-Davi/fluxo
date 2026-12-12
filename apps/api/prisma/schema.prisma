@@ -236,6 +236,7 @@ model RecurringRule {
   dayOfMonth Int
   startDate  DateTime  @db.Date
   endDate    DateTime? @db.Date
+  nextDate   DateTime  @db.Date // próxima data a lançar; avança a cada lançamento
   active     Boolean   @default(true)
   template   Json // descrição, valor, cartão, categoria e modelo de divisão
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
@@ -331,9 +332,9 @@ model PendingAction {
 
 // Trilha de auditoria; base do "desfaz".
 model AuditLog {
-  id         String   @id @default(uuid())
+  id         String    @id @default(uuid())
   userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   source     Source
   toolName   String?
   entityType String
@@ -341,7 +342,7 @@ model AuditLog {
   action     String // create | update | delete | undo
   undoneAt   DateTime? @db.Timestamptz(3) // preenchido quando o "desfaz" reverte a ação
   payload    Json?
-  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([userId, createdAt])
 }

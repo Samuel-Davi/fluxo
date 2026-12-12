@@ -1,5 +1,6 @@
 import { overviewResponse, spendingQuery, spendingResponse } from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
+import { launchOnRead } from '../recurring/launch.hook.js'
 import { overview } from './overview.repository.js'
 import { spending } from './reports.repository.js'
 
@@ -7,7 +8,7 @@ export const reportsRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
   app.get(
     '/reports/spending',
     {
-      preHandler: app.authenticate,
+      preHandler: [app.authenticate, launchOnRead(app)],
       schema: {
         tags: ['reports'],
         summary: 'Total gasto por estabelecimento, categoria ou pessoa',
@@ -20,7 +21,7 @@ export const reportsRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
   app.get(
     '/overview',
     {
-      preHandler: app.authenticate,
+      preHandler: [app.authenticate, launchOnRead(app)],
       schema: {
         tags: ['reports'],
         summary: 'Resumo: próxima fatura de cada cartão, quem te deve e gastos do mês por semana',

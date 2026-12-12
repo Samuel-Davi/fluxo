@@ -22,6 +22,7 @@ _Todos os dados das capturas são fictícios._
 - **Fatura certa pela data da compra**, respeitando o dia de fechamento e o de vencimento de cada cartão.
 - **Parcelamento** sem perder centavo: o resto da divisão vai para a 1ª parcela e cada parcela cai na fatura seguinte.
 - **Divisão** de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim".
+- **Gastos constantes**: lançados a cada mês no dia certo, com edição dos próximos e encerramento.
 - **Quem te deve**, com quitação parcial e atalho que abre a fatura já filtrada.
 - **Alterar, remover e desfazer** a última ação, com registro de auditoria.
 - **Cartões e pessoas** cadastrados, editados e arquivados pela própria web.
@@ -108,7 +109,8 @@ Outros comandos: `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` e `p
 
 - Comandos por texto e voz ainda não existem.
 - Tarefas e projetos estão só no schema do banco.
-- A regra de fechamento da fatura ainda não foi conferida com faturas reais. A fatura de uma parcela pode ser mudada à mão.
+- A regra de fechamento da fatura foi conferida com uma fatura real só. A fatura de uma parcela pode ser mudada à mão.
+- Gastos constantes valem só para cartão, uma vez por mês, e são lançados quando o app é aberto.
 - Cartão ou pessoa arquivada não pode ser desarquivada.
 - Mudar os dias de um cartão não recalcula as faturas já criadas.
 - Não há cadastro de usuário nem recuperação de senha.

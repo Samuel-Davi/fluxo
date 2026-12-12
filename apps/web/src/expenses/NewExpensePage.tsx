@@ -26,7 +26,10 @@ export function NewExpensePage() {
       <ExpenseForm
         cards={cards.data}
         people={people.data}
-        onSaved={() => void navigate('/gastos', { state: { written: 'Gasto salvo.' } })}
+        onSaved={(recurring) => {
+          const written = recurring ? 'Gasto constante salvo.' : 'Gasto salvo.'
+          void navigate('/gastos', { state: { written } })
+        }}
       />
     </div>
   )
