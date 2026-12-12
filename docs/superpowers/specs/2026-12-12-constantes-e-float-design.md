@@ -1,6 +1,6 @@
 # Gastos constantes e float
 
-Data: 12/12/2026. Status: aguardando aprovação.
+Data: 12/12/2026. Status: aprovado em 12/12/2026.
 
 ## Para quê
 
