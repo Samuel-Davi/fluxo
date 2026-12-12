@@ -2,99 +2,122 @@
 
 [![CI](https://github.com/Samuel-Davi/fluxo/actions/workflows/ci.yml/badge.svg)](https://github.com/Samuel-Davi/fluxo/actions/workflows/ci.yml)
 
-App pessoal, com assistente de voz (Jarvis), para controlar **finanças** (cartões, parcelas, gastos divididos) e **tarefas/projetos**. Projeto em construção, feito passo a passo.
+App pessoal de finanças para o dia a dia: cartões de crédito, compras parceladas, gastos divididos com outras pessoas e entradas. É uma web instalável no celular, com API própria. Depois vêm os comandos por texto e voz (o assistente **Jarvis**) e as tarefas e projetos.
 
-## Estrutura
+<p>
+  <img src="docs/img/celular-inicio.png" width="260" alt="Tela Início no celular: total a pagar, cartões deslizantes e quem te deve">
+  <img src="docs/img/celular-fatura.png" width="260" alt="Fatura filtrada por cartão e responsável, com botão de quitar">
+  <img src="docs/img/celular-gastos.png" width="260" alt="Gastos em linha do tempo">
+</p>
+
+<p>
+  <img src="docs/img/desktop-inicio.png" width="400" alt="Tela Início no computador, tema claro">
+  <img src="docs/img/desktop-inicio-escuro.png" width="400" alt="Tela Início no computador, tema escuro">
+</p>
+
+_Todos os dados das capturas são fictícios._
+
+## O que faz hoje
+
+- **Fatura certa pela data da compra**, respeitando o dia de fechamento e o de vencimento de cada cartão.
+- **Parcelamento** sem perder centavo: o resto da divisão vai para a 1ª parcela e cada parcela cai na fatura seguinte.
+- **Divisão** de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim".
+- **Quem te deve**, com quitação parcial e atalho que abre a fatura já filtrada.
+- **Alterar, remover e desfazer** a última ação, com registro de auditoria.
+- **Entradas** (renda) e relatório de gastos por estabelecimento, categoria ou pessoa (o relatório ainda só na API).
+- Web responsiva e instalável (PWA), com tema claro e escuro e opção de ocultar valores.
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+  web["Web (React + Vite, PWA)"] -->|"/api/* na mesma origem"| api
+  jarvis["jarvis-claps (voz no PC)"] -.->|"planejado"| api
+  subgraph api["API (Node + Fastify)"]
+    routes["rotas + validação zod"] --> domain["domain: regras puras, sem I/O"]
+    routes --> repo["repository"]
+  end
+  repo -->|Prisma| db[("PostgreSQL")]
+  shared["packages/shared: schemas zod e tipos"] -.- web
+  shared -.- routes
+```
+
+Em produção, a web está na Vercel, a API no Render e o banco na Neon. O CI do GitHub Actions publica os dois quando a `main` passa. Detalhes em [docs/operacao.md](docs/operacao.md).
 
 Monorepo [pnpm](https://pnpm.io/workspaces):
 
 ```
 apps/
-  api/          backend (Node + TypeScript)
-  web/          web instalável (React + Vite)
+  api/          API (Node + TypeScript strict, Fastify 5, Prisma 7)
+  web/          web instalável (React 19 + Vite)
 packages/
-  shared/       schemas e tipos compartilhados
+  shared/       schemas e tipos usados pelos dois lados
 ```
 
-## Requisitos
+## Decisões principais
 
-- Node.js 24
-- pnpm 12 (versão fixada em `packageManager` no `package.json`)
-- Docker (para o PostgreSQL local)
+| Decisão                                                                                                         | Por quê                                                            |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Dinheiro em centavos inteiros ([ADR 0001](docs/adr/0001-dinheiro-em-centavos.md))                               | `float` erra em soma e divisão.                                    |
+| Datas de calendário no fuso do usuário ([ADR 0002](docs/adr/0002-datas-e-fuso.md))                              | Um gasto às 21h em Manaus já é "amanhã" em UTC.                    |
+| O backend calcula; a tela e o interpretador de comandos não fazem conta                                         | Parcela, divisão e total têm um só lugar, testado.                 |
+| Access token em memória e refresh token em cookie `HttpOnly` ([ADR 0006](docs/adr/0006-autenticacao-na-web.md)) | O token não fica ao alcance de um script na página.                |
+| Sem IA na nuvem para dados reais ([ADR 0007](docs/adr/0007-interpretacao-sem-nuvem.md))                         | Privacidade e custo zero no uso diário.                            |
+| Medir antes de criar índice ([ADR 0013](docs/adr/0013-indices-do-resumo-da-fatura.md))                          | Com 10 mil gastos fictícios, o índice candidato não melhorou nada. |
+
+Todas em [docs/adr](docs/adr/README.md).
+
+## Qualidade e segurança
+
+- Testes com Vitest: regras de domínio, rotas contra um PostgreSQL real e componentes com React Testing Library.
+- O CI roda formatação, lint, checagem de tipos, testes e build em cada push.
+- Senhas com Argon2id, cabeçalhos com helmet, limite de requisições por IP e de tentativas de login por conta ([ADR 0012](docs/adr/0012-limite-de-login-por-conta.md)).
+- Os dados são separados por usuário desde o schema ([ADR 0003](docs/adr/0003-multiusuario-e-exclusao.md)).
 
 ## Como rodar
 
-```bash
-pnpm install
-cp apps/api/.env.example apps/api/.env
-pnpm db:up        # sobe o PostgreSQL via Docker Compose
-pnpm dev          # API em http://localhost:3333
-pnpm dev:web      # web em http://localhost:5173 (repassa /api para a API)
-```
-
-Se uma porta estiver ocupada por outro projeto, mude `API_URL` (alvo do proxy da web: `API_URL=http://localhost:3334 pnpm dev:web`), `PORT` e `APP_ORIGIN` (a origem da web) da API, e a porta do banco no `docker-compose.yml`.
-
-- Health check: `GET http://localhost:3333/health`
-- Documentação OpenAPI: `http://localhost:3333/docs`
-
-## Produção
-
-- API: <https://fluxo-jkrs.onrender.com> (`GET /health`). Fica no plano gratuito do Render, que dorme após um tempo parado: a primeira chamada pode levar cerca de um minuto.
-- Web: <https://fluxo-web-roan.vercel.app>, na Vercel, repassando `/api/*` para a API ([ADR 0011](docs/adr/0011-web-na-vercel.md)). Publicada pelo job `deploy-web` com os segredos `VERCEL_TOKEN`, `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID`.
-- Banco: PostgreSQL no Neon, com a URL direta (sem `-pooler`) em `DATABASE_URL` ([ADR 0009](docs/adr/0009-banco-no-neon.md)). Acrescente `connect_timeout=15` à URL: o Neon desliga o banco quando fica parado, e os 5 segundos padrão do Prisma não bastam para ele acordar no build (`P1001`).
-- Deploy: o job `deploy` do GitHub Actions chama o Deploy Hook do Render quando a `main` passa no CI. O build aplica as migrations (`prisma migrate deploy`).
-- Variáveis no Render: `NODE_ENV`, `DATABASE_URL`, `JWT_SECRET`, `APP_ORIGIN`, `TRUST_PROXY` e `LOG_LEVEL` (segredos só no painel, nunca no repositório).
-- `TRUST_PROXY=3`: número de proxies na frente da API no Render. Menor que o real, o limite de login conta o IP de um proxy e fica fraco; maior, aceita `X-Forwarded-For` forjado. Para conferir, mande 10 logins errados e depois 10 com o cabeçalho forjado: o esperado, chamando a API direto, é `401` cinco vezes e `429` em todas as seguintes. Pela web o limite por IP não segura (há o proxy da Vercel); quem protege a senha é o limite por conta, de 10 tentativas a cada 15 minutos ([ADR 0012](docs/adr/0012-limite-de-login-por-conta.md)).
-- Usuário inicial: `pnpm --filter @fluxo/api db:seed` com `DATABASE_URL`, `SEED_USER_EMAIL` e `SEED_USER_PASSWORD` só no ambiente do comando. O seed também cria cartões e pessoas fictícios.
-
-## Finanças (Fase 3)
-
-O que a Fase 3 entrega, na API e na web:
-
-- Cartões com fechamento e vencimento. Cada gasto cai na fatura certa pela data de compra; a fatura é criada na hora, junto com o gasto.
-- Parcelas: o total é dividido em N parcelas em centavos, com o resto na 1ª, e cada parcela cai na fatura seguinte.
-- Divisão de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim". A soma das partes sempre bate com a parcela.
-- Resumo da fatura com total, pago e falta, por pessoa e por item. Quitação parcial de uma parte, com recusa se passar do que falta.
-- Entradas (renda) em contas, com cadastro, lista e remoção.
-- Alterar e remover gasto, mudar a fatura de uma parcela e desfazer a última ação (sem reverter duas vezes a mesma).
-- Relatório de gastos por estabelecimento, categoria ou pessoa.
-
-Os números de desempenho do resumo da fatura e os índices estão no [ADR 0013](docs/adr/0013-indices-do-resumo-da-fatura.md).
-
-### Backfill (gastos da Fase 2)
-
-Gastos gravados antes da Fase 3 não têm parcela, divisão nem fatura. Depois do deploy com as migrations, rode uma vez:
+Precisa de Node.js 24, pnpm 12 (`corepack enable`) e Docker.
 
 ```bash
-DATABASE_URL='postgresql://...' pnpm --filter @fluxo/api db:backfill
+node scripts/subir.js
 ```
 
-O comando só precisa de `DATABASE_URL`. Ele pode rodar mais de uma vez: só olha gastos sem parcela e não duplica nada.
+O comando instala as dependências, cria o `apps/api/.env` com segredos aleatórios (se não existir), sobe o PostgreSQL, aplica as migrations, cria um usuário de demonstração num banco vazio e liga a API e a web. O e-mail e a senha ficam em `SEED_USER_EMAIL` e `SEED_USER_PASSWORD`, no `apps/api/.env`.
 
-### Carga de volume (medição)
+- Web: <http://localhost:5173>
+- API: <http://localhost:3333> (documentação OpenAPI em `/docs`)
 
-`bench:seed` gera 10 mil gastos fictícios com parcelas, partes e faturas, e `bench:explain` mede o resumo da fatura com `EXPLAIN ANALYZE`. Os dois só rodam no banco `fluxo_bench`; qualquer outro nome é recusado.
+Portas ocupadas:
 
 ```bash
-docker compose exec db psql -U fluxo -d fluxo -c 'CREATE DATABASE fluxo_bench;'
-DATABASE_URL='postgresql://fluxo:fluxo@localhost:5431/fluxo_bench' pnpm --filter @fluxo/api exec prisma migrate deploy
-DATABASE_URL='postgresql://fluxo:fluxo@localhost:5431/fluxo_bench' pnpm --filter @fluxo/api bench:seed
-DATABASE_URL='postgresql://fluxo:fluxo@localhost:5431/fluxo_bench' pnpm --filter @fluxo/api bench:explain
+PORT=3334 WEB_PORT=5174 node scripts/subir.js
 ```
 
-## Scripts
+Se já houver um servidor web deste projeto aberto, feche-o antes: o Vite não liga um segundo.
 
-| Comando                                | O que faz                                      |
-| -------------------------------------- | ---------------------------------------------- |
-| `pnpm dev`                             | API em modo watch                              |
-| `pnpm build`                           | build de produção                              |
-| `pnpm test`                            | testes (Vitest)                                |
-| `pnpm typecheck`                       | checagem de tipos em todos os pacotes          |
-| `pnpm lint`                            | ESLint                                         |
-| `pnpm format`                          | Prettier                                       |
-| `pnpm db:up / down`                    | sobe / derruba o PostgreSQL                    |
-| `pnpm --filter @fluxo/api db:backfill` | preenche parcelas e faturas dos gastos antigos |
+Para rodar os testes, com o banco no ar:
 
-## Status
+```bash
+pnpm test
+```
 
-Fase 2 (web instalável) concluída. Fase 3 (finanças completas) em andamento na branch `fase-3`. Veja o roteiro em [passo-a-passo.md](passo-a-passo.md).
+Outros comandos: `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` e `pnpm db:down`.
+
+## Limitações
+
+- Comandos por texto e voz ainda não existem.
+- Tarefas e projetos estão só no schema do banco.
+- A regra de fechamento da fatura ainda não foi conferida com faturas reais. A fatura de uma parcela pode ser mudada à mão.
+- Não há tela para cadastrar cartões e pessoas: hoje é pela API (`/docs`) ou pelo seed.
+- Não há cadastro de usuário nem recuperação de senha.
+- Não funciona sem internet.
+- A API usa o plano gratuito do Render, que dorme: a primeira chamada pode levar cerca de um minuto.
+
+## Próximos passos
+
+1. Comandos de texto por regras, com confirmação antes de gravar.
+2. Integração com o `jarvis-claps`, para consultar e lançar por voz no PC.
+3. Demonstração com um LLM, só com dados fictícios.
+4. Tarefas e projetos com percentual de progresso.
+
+A ordem completa está no [story map](docs/story-map.md). Os critérios de cada passo estão no [roteiro](passo-a-passo.md).

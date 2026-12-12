@@ -33,7 +33,7 @@ export default defineConfig({
   ],
   // Mesma origem em desenvolvimento (ADR 0006); em produção quem repassa é o Render.
   server: {
-    port: 5173,
+    port: Number(process.env.WEB_PORT ?? 5173),
     strictPort: true,
     proxy: { '/api': process.env.API_URL ?? 'http://localhost:3333' },
   },
