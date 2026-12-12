@@ -106,10 +106,10 @@ Fluxo (ADR 0007): comando digitado na web ou falado ao `jarvis-claps` → `POST 
 
 ## Roadmap (ordem em `docs/story-map.md`; critérios por passo em `passo-a-passo.md`)
 
-- [ ] **Fase 0 — Decisões e base**: ADRs, schema, migration e seed fictício, roteiro reordenado.
-- [ ] **Fase 1 — Login, cartões e pessoas**: auth, segurança, CI/CD, deploy no Render + Neon.
+- [x] **Fase 0 — Decisões e base**: ADRs, schema, migration e seed fictício, roteiro reordenado.
+- [x] **Fase 1 — Login, cartões e pessoas**: auth, segurança, CI/CD, deploy no Render + Neon.
 - [x] **Fase 2 — Web instalável**: gasto por formulário e lista, usada no celular.
-- [ ] **Fase 3 — Finanças completas**: datas/timezone, fatura, parcelas, divisão, quitação, entradas, alterar, remover, desfazer, telas de fatura. Depois dela, **vitrine v1** (README, currículo, LinkedIn). **Marco: já dá para aplicar a vagas com este projeto.**
+- [ ] **Fase 3 — Finanças completas**: datas/timezone, fatura, parcelas, divisão, quitação, entradas, alterar, remover, desfazer, telas de fatura. Depois dela, **vitrine v1** (README, currículo, LinkedIn). **Marco: já dá para aplicar a vagas com este projeto.** _Em 12/12/2026 o código está pronto e publicado; falta conferir o fechamento com faturas reais._
 - [ ] **Fase 4 — Comandos por regras**: confirmação, campo de comando na web.
 - [ ] **Fase 5 — Integração com o `jarvis-claps`**: token com escopos, catálogo de ferramentas, voz no PC.
 - [ ] **Fase 6 — Demonstração com LLM**: dados fictícios, vídeo.
