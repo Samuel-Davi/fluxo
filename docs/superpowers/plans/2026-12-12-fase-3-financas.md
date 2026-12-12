@@ -99,6 +99,11 @@ Revisão da branch com Opus; corrigir o que for crítico ou importante; testes; 
 - Os filtros de cartão e fatura saem de `GET /api/invoices`; sem escolha, abre a próxima a vencer. "Mudar fatura" pede o vencimento num campo de data.
 - Entradas têm cadastro, lista e remoção; alterar entrada ficou sem tela. Categoria, estabelecimento, observação e relatório de gastos também.
 
+**Task 4**
+
+- Índice em `Settlement(shareId)` testado no `fluxo_bench` e não criado: não melhorou o resumo (ADR 0013). Sem migration nova.
+- A lista de faturas sem filtro falha (`P2029`, limite de parâmetros) com 39.859 parcelas de um usuário. Registrado no ADR 0013 como pendência para decidir na revisão.
+
 ## Contrato das rotas (Task 2)
 
 Todas exigem `Authorization: Bearer`. Erros: `{ error: { code, message } }`. Valores em centavos, datas `YYYY-MM-DD`, ids UUID. Os schemas e tipos estão em `@fluxo/shared`.
