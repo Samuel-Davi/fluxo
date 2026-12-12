@@ -759,6 +759,32 @@ button.round {
   background: var(--card);
 }
 
+a.round {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+}
+
+a.round[aria-current='page'] {
+  background: var(--soft);
+  color: var(--accent);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.wide-name {
+  grid-column: 1 / -1;
+}
+
 button:disabled {
   opacity: 0.6;
   cursor: progress;
@@ -1042,6 +1068,10 @@ legend {
     grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
     align-items: start;
     gap: 1.5rem;
+  }
+
+  .columns.even {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .narrow {
