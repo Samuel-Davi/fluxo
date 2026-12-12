@@ -68,6 +68,19 @@ describe('faturas', () => {
     expect(screen.getByRole('listitem').textContent).toContain('1/3')
   })
 
+  it('com ?fatura= no endereço, abre aquela fatura', async () => {
+    const { calls } = openApp('/faturas?fatura=n1', routes)
+    await waitFor(() => expect(calls).toContain('/api/invoices/n1'))
+    expect(screen.getByLabelText<HTMLSelectElement>('Fatura').value).toBe('n1')
+  })
+
+  it('vindo de uma dívida, já filtra cartão, fatura e responsável', async () => {
+    const { calls } = openApp('/faturas?cartao=c2&fatura=n1&responsavel=p2', routes)
+    await waitFor(() => expect(calls).toContain('/api/invoices/n1?personId=p2'))
+    const value = (label: string) => screen.getByLabelText<HTMLSelectElement>(label).value
+    expect([value('Cartão'), value('Fatura'), value('Responsável')]).toEqual(['c2', 'n1', 'p2'])
+  })
+
   it('sem faturas, avisa', async () => {
     openApp('/faturas', {})
     expect(await screen.findByText('Nenhuma fatura ainda.')).toBeDefined()

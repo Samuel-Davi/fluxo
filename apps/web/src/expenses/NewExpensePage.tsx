@@ -22,11 +22,11 @@ export function NewExpensePage() {
   }
 
   return (
-    <div className="card">
+    <div className="card narrow">
       <ExpenseForm
         cards={cards.data}
         people={people.data}
-        onSaved={() => void navigate('/', { state: { written: 'Gasto salvo.' } })}
+        onSaved={() => void navigate('/gastos', { state: { written: 'Gasto salvo.' } })}
       />
     </div>
   )

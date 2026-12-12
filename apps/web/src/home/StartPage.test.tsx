@@ -2,77 +2,102 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openApp } from '../test/fake-finance.js'
+import { overview } from '../test/overview.js'
 
-const invoice = (id: string, dueDate: string, extra: object = {}) => ({
-  id,
-  cardId: 'c1',
-  cardName: 'BB',
-  closingDate: '2026-12-03',
-  dueDate,
-  totalCents: 10000,
-  paidCents: 2500,
-  missingCents: 7500,
-  ...extra,
+const home = { 'GET /api/overview': overview }
+const deck = async () => within(await screen.findByRole('region', { name: 'Seus cartões' }))
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.clear()
 })
-// A API manda o vencimento mais recente primeiro.
-const invoices = {
-  status: 200,
-  body: [
-    invoice('later', '2999-02-10', { totalCents: 999 }),
-    invoice('next', '2999-01-10'),
-    invoice('past', '2020-01-10', { totalCents: 111 }),
-  ],
-}
-
-afterEach(() => vi.unstubAllGlobals())
 
 describe('início', () => {
-  it('destaca a próxima fatura a vencer: total, parte paga, falta e vencimento', async () => {
-    openApp('/', { 'GET /api/invoices': invoices })
-    const current = await screen.findByRole('link', { name: /Fatura atual · BB/ })
-    expect(current.textContent).toContain('100,00')
-    expect(current.textContent).toContain('75,00')
-    expect(current.textContent).toContain('10/01/2999')
-    const bar = within(current).getByRole('progressbar', { name: 'Pago da fatura' })
-    expect(bar.getAttribute('aria-valuenow')).toBe('25')
+  it('mostra quanto falta em todos os cartões, como a API calculou', async () => {
+    openApp('/', home)
+    const total = await screen.findByRole('region', { name: 'Falta pagar' })
+    expect(total.textContent).toContain('2 cartões')
+    expect(total.textContent).toContain('90,00')
+    expect(total.textContent).toContain('BB, 10/01/2999')
   })
 
-  it('com os valores ocultos, a barra não revela quanto foi pago', async () => {
-    openApp('/', { 'GET /api/invoices': invoices })
+  it('cada cartão mostra o que falta e abre a própria fatura', async () => {
+    openApp('/', home)
+    const cards = await deck()
+    const bb = cards.getByRole('link', { name: /BB/ })
+    expect(bb.textContent).toContain('75,00')
+    expect(bb.getAttribute('href')).toBe('/faturas?fatura=i1')
+    const bar = within(bb).getByRole('progressbar', { name: 'Pago da fatura' })
+    expect(bar.getAttribute('aria-valuenow')).toBe('25')
+    expect(cards.getByRole('link', { name: /PicPay/ }).getAttribute('href')).toBe(
+      '/faturas?fatura=i2',
+    )
+  })
+
+  it('os últimos gastos acompanham o cartão escolhido no carrossel', async () => {
+    const { calls } = openApp('/', home)
+    const cards = await deck()
+    await waitFor(() => expect(calls).toContain('/api/expenses?limit=4&cardId=c1'))
+    await userEvent.setup().click(cards.getByRole('button', { name: 'Mostrar PicPay' }))
+    await waitFor(() => expect(calls).toContain('/api/expenses?limit=4&cardId=c2'))
+    expect(screen.getByRole('heading', { name: 'Gastos · PicPay' })).toBeDefined()
+  })
+
+  it('mostra quem te deve e, em cada dívida, o caminho para quitar', async () => {
+    openApp('/', home)
+    const owed = within(await screen.findByRole('region', { name: 'Quem te deve' }))
+    const settle = owed.getByRole('link', { name: 'Quitar Ana no PicPay' })
+    expect(settle.getAttribute('href')).toBe('/faturas?cartao=c2&fatura=i2&responsavel=p2')
+    expect(owed.getByRole('listitem').textContent).toContain('25,00')
+  })
+
+  it('o gráfico mostra o valor da semana escolhida', async () => {
+    openApp('/', home)
+    const chart = within(await screen.findByRole('region', { name: 'Gastos por semana' }))
+    await userEvent.setup().click(chart.getByRole('button', { name: /8 a 14/ }))
+    expect(chart.getByRole('status').textContent).toContain('123,00')
+  })
+
+  it('com os valores ocultos, barra e gráfico não revelam nada', async () => {
+    openApp('/', home)
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Ocultar valores' }))
-    const current = screen.getByRole('link', { name: /Fatura atual/ })
-    const bar = within(current).getByRole('progressbar', { name: 'Pago da fatura' })
+    const bar = (await deck()).getAllByRole('progressbar')[0]!
     expect(bar.getAttribute('aria-valuenow')).toBeNull()
     expect((bar.firstElementChild as HTMLElement).style.width).toBe('0%')
-    localStorage.clear()
+    const chart = within(screen.getByRole('region', { name: 'Gastos por semana' }))
+    const heights = chart
+      .getAllByRole('button')
+      .map((b) => (b.firstElementChild as HTMLElement).style.height)
+    expect(new Set(heights).size).toBe(1)
+    expect(document.body.textContent).not.toMatch(/90,00|75,00|25,00|123,00/)
   })
 
-  it('a fatura em destaque leva às faturas, na mesma fatura', async () => {
-    const { calls } = openApp('/', {
-      'GET /api/invoices': invoices,
-      'GET /api/invoices/next': {
-        status: 200,
-        body: { ...invoice('next', '2999-01-10'), people: [], items: [] },
-      },
-    })
-    await userEvent.setup().click(await screen.findByRole('link', { name: /Fatura atual/ }))
+  it('tocar no cartão leva às faturas, na fatura dele', async () => {
+    const { calls } = openApp('/', home)
+    await userEvent.setup().click((await deck()).getByRole('link', { name: /PicPay/ }))
     expect(await screen.findByRole('heading', { name: 'Faturas' })).toBeDefined()
-    await waitFor(() => expect(calls).toContain('/api/invoices/next'))
+    await waitFor(() => expect(calls).toContain('/api/invoices'))
   })
 
   it('sem faturas, avisa', async () => {
-    openApp('/', {})
+    openApp('/', {
+      'GET /api/overview': {
+        status: 200,
+        body: { ...overview.body, cards: [], owed: { totalCents: 0, debts: [] } },
+      },
+    })
     expect(await screen.findByText('Nenhuma fatura ainda.')).toBeDefined()
+    expect(screen.queryByRole('region', { name: 'Quem te deve' })).toBeNull()
   })
 
-  it('falha nas faturas não esconde o resto e permite tentar de novo', async () => {
+  it('falha no resumo não esconde os gastos e permite tentar de novo', async () => {
     let fail = true
     openApp('/', {
-      'GET /api/invoices': () =>
+      'GET /api/overview': () =>
         Promise.resolve(
           fail
             ? { status: 500, body: { error: { code: 'X', message: 'Erro interno.' } } }
-            : invoices,
+            : overview,
         ),
     })
     const user = userEvent.setup()
@@ -80,24 +105,21 @@ describe('início', () => {
     expect(await screen.findByText('Nenhum gasto ainda.')).toBeDefined()
     fail = false
     await user.click(retry)
-    expect(await screen.findByRole('link', { name: /Fatura atual/ })).toBeDefined()
+    expect(await screen.findByRole('region', { name: 'Falta pagar' })).toBeDefined()
   })
 
-  it('atalhos e navegação levam às telas', async () => {
+  it('o rodapé leva às cinco telas', async () => {
     openApp('/', {})
-    const user = userEvent.setup()
-    const shortcuts = within(await screen.findByRole('navigation', { name: 'Atalhos' }))
-    expect(shortcuts.getByRole('link', { name: 'Quitar' }).getAttribute('href')).toBe('/faturas')
-    expect(shortcuts.getByRole('link', { name: 'Entrada' }).getAttribute('href')).toBe('/entradas')
-    const main = within(screen.getByRole('navigation', { name: 'Principal' }))
-    expect(main.getAllByRole('link').map((a) => a.textContent)).toEqual([
-      'Início',
-      'Faturas',
-      'Gasto',
-      'Entradas',
+    const main = within(await screen.findByRole('navigation', { name: 'Principal' }))
+    expect(main.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Início', '/'],
+      ['Faturas', '/faturas'],
+      ['Novo gasto', '/gasto'],
+      ['Gastos', '/gastos'],
+      ['Entradas', '/entradas'],
     ])
-    await user.click(shortcuts.getByRole('link', { name: 'Novo gasto' }))
+    await userEvent.setup().click(main.getByRole('link', { name: 'Novo gasto' }))
     expect(await screen.findByLabelText('Valor (R$)')).toBeDefined()
-    expect(main.getByRole('link', { name: 'Gasto' }).getAttribute('aria-current')).toBe('page')
+    expect(main.getByRole('link', { name: 'Novo gasto' }).getAttribute('aria-current')).toBe('page')
   })
 })

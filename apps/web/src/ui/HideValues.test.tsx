@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { overview } from '../test/overview.js'
 import { openApp } from '../test/fake-finance.js'
 
 const invoices = {
@@ -26,26 +27,26 @@ afterEach(() => {
 
 describe('ocultar valores', () => {
   it('esconde e mostra os valores, guardando só a escolha', async () => {
-    openApp('/', { 'GET /api/invoices': invoices })
+    openApp('/', { 'GET /api/overview': overview })
     const user = userEvent.setup()
-    await screen.findByRole('link', { name: /Fatura atual/ })
+    await screen.findByRole('region', { name: 'Falta pagar' })
 
     await user.click(screen.getByRole('button', { name: 'Ocultar valores' }))
-    expect(document.body.textContent).not.toContain('100,00')
+    expect(document.body.textContent).not.toContain('90,00')
     expect(document.body.textContent).not.toContain('75,00')
     expect(document.body.textContent).toContain('R$ ••••')
     expect({ ...localStorage }).toEqual({ 'fluxo:ocultar-valores': '1' })
 
     await user.click(screen.getByRole('button', { name: 'Mostrar valores' }))
-    expect(document.body.textContent).toContain('100,00')
+    expect(document.body.textContent).toContain('90,00')
     expect(localStorage.length).toBe(0)
   })
 
   it('abre já escondido quando o aparelho lembra a escolha', async () => {
     localStorage.setItem('fluxo:ocultar-valores', '1')
-    openApp('/', { 'GET /api/invoices': invoices })
-    const current = await screen.findByRole('link', { name: /Fatura atual/ })
-    expect(current.textContent).not.toContain('100,00')
+    openApp('/', { 'GET /api/overview': overview })
+    const total = await screen.findByRole('region', { name: 'Falta pagar' })
+    expect(total.textContent).not.toContain('90,00')
     expect(screen.getByRole('button', { name: 'Mostrar valores' })).toBeDefined()
   })
 
