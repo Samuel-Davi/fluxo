@@ -24,3 +24,14 @@ export function allocateInvoice(
     dueDate: dayInMonth(year, dueMonth, dueDay),
   }
 }
+
+/**
+ * Fechamento da fatura que vence em `dueDate`, ou null se a data não é um vencimento do cartão.
+ * Usado no ajuste manual, quando a fatura de destino ainda não existe.
+ */
+export function closingDateFor(dueDate: string, closingDay: number, dueDay: number): string | null {
+  const year = Number(dueDate.slice(0, 4))
+  const month = Number(dueDate.slice(5, 7))
+  if (dayInMonth(year, month, dueDay) !== dueDate) return null
+  return dayInMonth(year, month - (dueDay > closingDay ? 0 : 1), closingDay)
+}

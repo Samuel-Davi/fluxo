@@ -1,0 +1,1 @@
+ALTER TABLE "AuditLog" ADD COLUMN "undoneAt" TIMESTAMPTZ(3);

@@ -1,0 +1,202 @@
+import type { CreateSettlementInput } from '@fluxo/shared'
+import type { Prisma, PrismaClient } from '../../../generated/prisma/client.js'
+import { AppError } from '../../../core/errors/app-error.js'
+import { closingDateFor } from '../domain/allocation.js'
+import { summarize } from '../domain/summary.js'
+import { notFound, today } from '../refs.js'
+import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.js'
+
+const live = { transaction: { deletedAt: null } } satisfies Prisma.InstallmentWhereInput
+
+const include = {
+  card: { select: { name: true } },
+  installments: {
+    where: live,
+    orderBy: [
+      { transaction: { purchaseDate: 'asc' } },
+      { transaction: { createdAt: 'asc' } },
+      { number: 'asc' },
+    ],
+    include: {
+      transaction: true,
+      shares: {
+        orderBy: [{ person: { isSelf: 'desc' } }, { person: { name: 'asc' } }],
+        include: {
+          person: { select: { name: true, isSelf: true } },
+          settlements: { select: { amountCents: true } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.InvoiceInclude
+
+const paidOf = (settlements: { amountCents: number }[]) =>
+  settlements.reduce((total, s) => total + s.amountCents, 0)
+
+const findInvoices = (prisma: PrismaClient, userId: string, where: object) =>
+  prisma.invoice.findMany({
+    // Fatura sem nenhum gasto vivo (tudo removido ou movido) não aparece.
+    where: { ...where, userId, installments: { some: live } },
+    orderBy: [{ dueDate: 'desc' }, { card: { name: 'asc' } }],
+    include,
+  })
+
+type InvoiceRow = Awaited<ReturnType<typeof findInvoices>>[number]
+
+function toInvoice(row: InvoiceRow, personId?: string) {
+  const items = row.installments.map((i) => ({
+    installmentId: i.id,
+    expenseId: i.transactionId,
+    description: i.transaction.description,
+    merchant: i.transaction.merchant,
+    purchaseDate: toDateText(i.transaction.purchaseDate),
+    number: i.number,
+    installmentCount: i.transaction.installmentCount,
+    amountCents: i.amountCents,
+    shares: i.shares.map((s) => {
+      const paidCents = paidOf(s.settlements)
+      return {
+        id: s.id,
+        personId: s.personId,
+        personName: s.person.name,
+        isSelf: s.person.isSelf,
+        amountCents: s.amountCents,
+        paidCents,
+        missingCents: s.amountCents - paidCents,
+      }
+    }),
+  }))
+
+  const shares = items.flatMap((i) => i.shares)
+  const names = new Map(shares.map((s) => [s.personId, s]))
+  const all = summarize(shares)
+  const people = [...all.byPerson]
+    .map(([id, totals]) => ({ personId: id, personName: names.get(id)!.personName, ...totals }))
+    .sort(
+      (a, b) =>
+        Number(names.get(b.personId)!.isSelf) - Number(names.get(a.personId)!.isSelf) ||
+        a.personName.localeCompare(b.personName, 'pt-BR'),
+    )
+
+  const filtered = personId
+    ? items
+        .map((i) => ({ ...i, shares: i.shares.filter((s) => s.personId === personId) }))
+        .filter((i) => i.shares.length > 0)
+    : items
+  const { totalCents, paidCents, missingCents } = summarize(filtered.flatMap((i) => i.shares))
+
+  return {
+    id: row.id,
+    cardId: row.cardId,
+    cardName: row.card.name,
+    closingDate: toDateText(row.closingDate),
+    dueDate: toDateText(row.dueDate),
+    totalCents,
+    paidCents,
+    missingCents,
+    people,
+    items: filtered,
+  }
+}
+
+export async function listInvoices(prisma: PrismaClient, userId: string, cardId?: string) {
+  const rows = await findInvoices(prisma, userId, cardId ? { cardId } : {})
+  return rows.map((row) => toInvoice(row))
+}
+
+export async function getInvoice(
+  prisma: PrismaClient,
+  userId: string,
+  id: string,
+  personId?: string,
+) {
+  if (personId && !(await prisma.person.count({ where: { id: personId, userId } }))) {
+    throw notFound('Pessoa não encontrada.')
+  }
+  const [row] = await findInvoices(prisma, userId, { id })
+  if (!row) throw notFound('Fatura não encontrada.')
+  return toInvoice(row, personId)
+}
+
+async function targetInvoice(
+  tx: Tx,
+  userId: string,
+  card: { id: string; closingDay: number; dueDay: number },
+  dueDate: string,
+) {
+  const key = { cardId_dueDate: { cardId: card.id, dueDate: toDate(dueDate) } }
+  const existing = await tx.invoice.findUnique({ where: key })
+  if (existing) return existing
+  const closingDate = closingDateFor(dueDate, card.closingDay, card.dueDay)
+  if (!closingDate) {
+    throw new AppError(400, 'INVALID_DUE_DATE', 'Essa data não é um vencimento do cartão.')
+  }
+  return tx.invoice.create({
+    data: {
+      userId,
+      cardId: card.id,
+      closingDate: toDate(closingDate),
+      dueDate: toDate(dueDate),
+    },
+  })
+}
+
+export function moveInstallment(prisma: PrismaClient, userId: string, id: string, dueDate: string) {
+  return inUserTransaction(prisma, userId, async (tx) => {
+    const installment = await tx.installment.findFirst({
+      where: { id, transaction: { userId, kind: 'CARD_EXPENSE', deletedAt: null } },
+      include: { transaction: { include: { card: true } } },
+    })
+    if (!installment) throw notFound('Parcela não encontrada.')
+    const { transaction, ...current } = installment
+    const invoice = await targetInvoice(tx, userId, transaction.card!, dueDate)
+    if (invoice.id === current.invoiceId) return current
+
+    await audit(tx, userId, {
+      entityType: 'Installment',
+      entityId: id,
+      action: 'update',
+      payload: { invoiceId: current.invoiceId, dueDate: toDateText(current.dueDate) },
+    })
+    return tx.installment.update({
+      where: { id },
+      data: { invoiceId: invoice.id, dueDate: invoice.dueDate },
+    })
+  })
+}
+
+export function settleShare(
+  prisma: PrismaClient,
+  userId: string,
+  shareId: string,
+  input: CreateSettlementInput,
+) {
+  return inUserTransaction(prisma, userId, async (tx) => {
+    const share = await tx.share.findFirst({
+      where: { id: shareId, installment: { transaction: { userId, deletedAt: null } } },
+      include: { settlements: { select: { amountCents: true } } },
+    })
+    if (!share) throw notFound('Parte não encontrada.')
+    const [totals] = summarize([
+      { ...share, paidCents: paidOf(share.settlements) },
+    ]).byPerson.values()
+    if (input.amountCents > totals!.missingCents) {
+      throw new AppError(409, 'EXCEEDS_REMAINING', 'O valor passa do que falta pagar.')
+    }
+
+    const settlement = await tx.settlement.create({
+      data: {
+        shareId,
+        amountCents: input.amountCents,
+        paidOn: toDate(input.paidOn ?? (await today(tx, userId))),
+        note: input.note || null,
+      },
+    })
+    await audit(tx, userId, {
+      entityType: 'Settlement',
+      entityId: settlement.id,
+      action: 'create',
+    })
+    return { ...settlement, remainingCents: totals!.missingCents - input.amountCents }
+  })
+}

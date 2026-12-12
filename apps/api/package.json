@@ -12,7 +12,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "db:backfill": "tsx --env-file-if-exists=.env scripts/backfill.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

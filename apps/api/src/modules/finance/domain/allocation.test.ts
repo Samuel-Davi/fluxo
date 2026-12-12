@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allocateInvoice } from './allocation.js'
+import { allocateInvoice, closingDateFor } from './allocation.js'
 
 describe('allocateInvoice', () => {
   it.each([
@@ -42,5 +42,20 @@ describe('allocateInvoice', () => {
         }
       }
     }
+  })
+})
+
+describe('closingDateFor', () => {
+  it.each([
+    ['2027-01-10', 3, 10, '2027-01-03'],
+    ['2027-01-02', 25, 2, '2026-12-25'],
+    ['2027-02-28', 31, 31, '2027-01-31'],
+    ['2027-03-31', 29, 31, '2027-03-29'],
+  ])('vencimento %s (fecha %i, vence %i) fechou em %s', (due, closing, dueDay, expected) => {
+    expect(closingDateFor(due, closing, dueDay)).toBe(expected)
+  })
+
+  it('devolve null quando a data não é um vencimento do cartão', () => {
+    expect(closingDateFor('2027-01-11', 3, 10)).toBeNull()
   })
 })
