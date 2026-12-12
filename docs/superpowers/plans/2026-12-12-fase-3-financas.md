@@ -91,6 +91,14 @@ Revisão da branch com Opus; corrigir o que for crítico ou importante; testes; 
 - Datas aceitas de 2000 a 2100. Entrada usa o campo `date` (não `purchaseDate`) e tem 1 parcela sem share.
 - O `db:backfill` só precisa de `DATABASE_URL`; em produção, rodar uma vez depois do deploy.
 
+**Task 3**
+
+- Rotas `/`, `/faturas` e `/entradas`; `HomePage` virou a moldura (cabeçalho, navegação, `Suspense`).
+- O aviso com "Desfazer" fica na tela onde a escrita foi feita; some ao trocar de tela e depois de desfazer.
+- Editar um gasto dividido preenche "Valor por pessoa" com as partes atuais. Ao mudar o total, é preciso ajustar os valores ou escolher outra forma de divisão.
+- Os filtros de cartão e fatura saem de `GET /api/invoices`; sem escolha, abre a próxima a vencer. "Mudar fatura" pede o vencimento num campo de data.
+- Entradas têm cadastro, lista e remoção; alterar entrada ficou sem tela. Categoria, estabelecimento, observação e relatório de gastos também.
+
 ## Contrato das rotas (Task 2)
 
 Todas exigem `Authorization: Bearer`. Erros: `{ error: { code, message } }`. Valores em centavos, datas `YYYY-MM-DD`, ids UUID. Os schemas e tipos estão em `@fluxo/shared`.

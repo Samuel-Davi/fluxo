@@ -15,3 +15,14 @@ export function parseCents(text: string): number | null {
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 export const formatCents = (cents: number) => brl.format(cents / 100)
+
+// Centavos -> texto do campo (1098 -> "10,98"), só com inteiros.
+export const centsToInput = (cents: number) =>
+  `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')}`
+
+// Campo de valor obrigatório: centavos, ou erro que o formulário mostra.
+export function requireCents(value: FormDataEntryValue | null): number {
+  const cents = parseCents(typeof value === 'string' ? value : '')
+  if (cents === null) throw new Error('Informe um valor válido, como 10,98.')
+  return cents
+}

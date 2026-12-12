@@ -1,13 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { App } from '../App.js'
-import { fakeApi, session } from '../test/fake-api.js'
+import { openApp } from '../test/fake-finance.js'
 
-const card = { id: 'c1', name: 'BB', aliases: [], closingDay: 3, dueDay: 10, archivedAt: null }
-const expense = (over: object) => ({
-  id: 'e0',
+const expense = {
+  id: 'e1',
   cardId: 'c1',
   cardName: 'BB',
   description: 'Mercado',
@@ -15,85 +12,147 @@ const expense = (over: object) => ({
   totalCents: 5000,
   purchaseDate: '2026-12-10',
   note: null,
+  installmentCount: 2,
+  categoryId: null,
+  categoryName: null,
   createdAt: '2026-12-10T12:00:00.000Z',
-  ...over,
+}
+const detail = (shares: object[]) => ({
+  status: 200,
+  body: { ...expense, shares, installments: [] },
 })
-
-type Post = { cardId: string; description: string; totalCents: number; purchaseDate: string }
-
-function setup(onPost: (body: Post) => Promise<{ status: number; body: unknown }>) {
-  const posts: Post[] = []
-  fakeApi(async (path, init) => {
-    if (path === '/api/auth/refresh') return session()
-    if (path === '/api/cards') return { status: 200, body: [card] }
-    if (path.startsWith('/api/expenses') && init.method === 'POST') {
-      const body = JSON.parse(init.body as string) as Post
-      posts.push(body)
-      return onPost(body)
-    }
-    return { status: 200, body: [expense({})] }
-  })
-  render(
-    <MemoryRouter initialEntries={['/']}>
-      <App />
-    </MemoryRouter>,
-  )
-  return posts
+const list = { status: 200, body: [expense] }
+const conflict = {
+  status: 409,
+  body: { error: { code: 'HAS_SETTLEMENTS', message: 'O gasto já tem quitação.' } },
 }
 
 async function fill(user: ReturnType<typeof userEvent.setup>, amount = '10,98') {
   await user.type(await screen.findByLabelText('Descrição'), 'Uber para casa')
   await user.type(screen.getByLabelText('Valor (R$)'), amount)
 }
+const save = () => screen.getByRole('button', { name: 'Salvar' })
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('gastos', () => {
-  it('mostra os gastos existentes', async () => {
-    setup(() => Promise.resolve({ status: 201, body: {} }))
+  it('mostra os gastos existentes com o número de parcelas', async () => {
+    openApp('/', { 'GET /api/expenses': list })
+    expect(await screen.findByText('Mercado')).toBeDefined()
+    expect(screen.getByRole('listitem').textContent).toContain('2x')
+  })
+
+  it('lista vazia e falha ao carregar têm mensagem própria', async () => {
+    openApp('/', {})
+    expect(await screen.findByText('Nenhum gasto ainda.')).toBeDefined()
+  })
+
+  it('erro ao carregar permite tentar de novo', async () => {
+    let fail = true
+    openApp('/', {
+      'GET /api/expenses': () =>
+        Promise.resolve(
+          fail ? { status: 500, body: { error: { code: 'X', message: 'Erro interno.' } } } : list,
+        ),
+    })
+    const user = userEvent.setup()
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+    fail = false
+    await user.click(retry)
     expect(await screen.findByText('Mercado')).toBeDefined()
   })
 
-  it('dois cliques rápidos em Salvar fazem um só POST, e o gasto vai para o topo', async () => {
+  it('dois cliques rápidos em Salvar fazem um só POST, só "Eu" sem split', async () => {
     let finish = () => {}
-    const posts = setup(
-      (body) =>
+    const { writes } = openApp('/', {
+      'POST /api/expenses': () =>
         new Promise((done) => {
-          finish = () =>
-            done({
-              status: 201,
-              body: expense({
-                id: 'e1',
-                description: body.description,
-                totalCents: body.totalCents,
-              }),
-            })
+          finish = () => done({ status: 201, body: expense })
         }),
-    )
+    })
     const user = userEvent.setup()
     await fill(user)
-    const save = screen.getByRole('button', { name: 'Salvar' })
+    const button = save()
 
-    await user.dblClick(save)
-    expect((save as HTMLButtonElement).disabled).toBe(true)
+    await user.dblClick(button)
+    expect((button as HTMLButtonElement).disabled).toBe(true)
     finish()
 
-    await waitFor(() => expect(screen.getAllByRole('listitem')[0]?.textContent).toContain('Uber'))
-    expect(posts).toHaveLength(1)
-    expect(posts[0]).toMatchObject({ cardId: 'c1', totalCents: 1098 })
-    expect(posts[0]?.purchaseDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(await screen.findByRole('button', { name: 'Desfazer' })).toBeDefined()
+    expect(writes).toHaveLength(1)
+    expect(writes[0]?.body).toMatchObject({ cardId: 'c1', totalCents: 1098, installmentCount: 1 })
+    expect(writes[0]?.body).not.toHaveProperty('split')
+  })
+
+  it('parcelas e divisão igual vão no POST', async () => {
+    const { writes } = openApp('/', { 'POST /api/expenses': { status: 201, body: expense } })
+    const user = userEvent.setup()
+    await fill(user, '100')
+    await user.clear(screen.getByLabelText('Parcelas'))
+    await user.type(screen.getByLabelText('Parcelas'), '3')
+    await user.selectOptions(screen.getByLabelText('Divisão'), 'equal')
+    await user.click(screen.getByLabelText('Ana'))
+    await user.click(save())
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]?.body).toMatchObject({
+      installmentCount: 3,
+      split: { mode: 'equal', personIds: ['p1', 'p2'] },
+    })
+  })
+
+  it.each([
+    [
+      'amounts',
+      { Eu: '6,00', Ana: '4,00' },
+      {
+        mode: 'amounts',
+        entries: [
+          { personId: 'p1', amountCents: 600 },
+          { personId: 'p2', amountCents: 400 },
+        ],
+      },
+    ],
+    [
+      'percent',
+      { Eu: '66,67', Ana: '33,33' },
+      {
+        mode: 'percent',
+        entries: [
+          { personId: 'p1', basisPoints: 6667 },
+          { personId: 'p2', basisPoints: 3333 },
+        ],
+      },
+    ],
+    [
+      'rest',
+      { Ana: '4' },
+      { mode: 'rest', restPersonId: 'p1', entries: [{ personId: 'p2', amountCents: 400 }] },
+    ],
+  ])('divisão %s monta o split em centavos', async (mode, typed, split) => {
+    const { writes } = openApp('/', { 'POST /api/expenses': { status: 201, body: expense } })
+    const user = userEvent.setup()
+    await fill(user, '10')
+    await user.selectOptions(screen.getByLabelText('Divisão'), mode)
+    for (const [name, text] of Object.entries(typed)) {
+      await user.type(screen.getByLabelText(new RegExp(`^${name} \\(`)), text)
+    }
+    await user.click(save())
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]?.body).toMatchObject({ split })
   })
 
   it('erro da API mantém o que foi digitado e mostra a mensagem', async () => {
-    setup(() =>
-      Promise.resolve({
+    openApp('/', {
+      'POST /api/expenses': {
         status: 404,
         body: { error: { code: 'NOT_FOUND', message: 'Cartão não encontrado.' } },
-      }),
-    )
+      },
+    })
     const user = userEvent.setup()
     await fill(user)
-    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    await user.click(save())
 
     expect((await screen.findByRole('alert')).textContent).toBe('Cartão não encontrado.')
     expect(screen.getByLabelText<HTMLInputElement>('Descrição').value).toBe('Uber para casa')
@@ -101,12 +160,84 @@ describe('gastos', () => {
   })
 
   it('valor inválido não chama a API', async () => {
-    const posts = setup(() => Promise.resolve({ status: 201, body: {} }))
+    const { writes } = openApp('/', {})
     const user = userEvent.setup()
     await fill(user, 'abc')
-    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    await user.click(save())
 
     expect((await screen.findByRole('alert')).textContent).toContain('valor')
-    expect(posts).toHaveLength(0)
+    expect(writes).toHaveLength(0)
+  })
+
+  it('editar preenche a divisão atual e manda PATCH', async () => {
+    const { writes } = openApp('/', {
+      'GET /api/expenses': list,
+      'GET /api/expenses/e1': detail([
+        { personId: 'p1', personName: 'Eu', amountCents: 3000 },
+        { personId: 'p2', personName: 'Ana', amountCents: 2000 },
+      ]),
+      'PATCH /api/expenses/e1': { status: 200, body: expense },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Editar' }))
+    const item = within(screen.getByRole('listitem'))
+    const amount = await item.findByLabelText<HTMLInputElement>('Valor (R$)')
+    expect(amount.value).toBe('50,00')
+    expect(item.getByLabelText<HTMLInputElement>('Ana (R$)').value).toBe('20,00')
+
+    await user.clear(item.getByLabelText('Descrição'))
+    await user.type(item.getByLabelText('Descrição'), 'Feira')
+    await user.click(item.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({
+      method: 'PATCH',
+      body: {
+        description: 'Feira',
+        totalCents: 5000,
+        installmentCount: 2,
+        split: {
+          mode: 'amounts',
+          entries: [
+            { personId: 'p1', amountCents: 3000 },
+            { personId: 'p2', amountCents: 2000 },
+          ],
+        },
+      },
+    })
+  })
+
+  it('remover pede confirmação e desfazer não manda corpo nem content-type', async () => {
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+    vi.stubGlobal('confirm', confirm)
+    const { writes } = openApp('/', {
+      'GET /api/expenses': list,
+      'DELETE /api/expenses/e1': { status: 204 },
+      'POST /api/undo': { status: 200, body: { undone: true } },
+    })
+    const user = userEvent.setup()
+    const remove = await screen.findByRole('button', { name: 'Remover' })
+
+    await user.click(remove)
+    expect(writes).toHaveLength(0)
+    await user.click(remove)
+    await user.click(await screen.findByRole('button', { name: 'Desfazer' }))
+
+    expect((await screen.findByText('Desfeito.')).textContent).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+    expect(writes.map((w) => [w.method, w.path, w.body])).toEqual([
+      ['DELETE', '/api/expenses/e1', undefined],
+      ['POST', '/api/undo', undefined],
+    ])
+    expect(new Headers(writes[1]?.headers as HeadersInit).has('content-type')).toBe(false)
+  })
+
+  it('gasto com quitação: remover mostra a mensagem da API', async () => {
+    vi.stubGlobal('confirm', () => true)
+    openApp('/', { 'GET /api/expenses': list, 'DELETE /api/expenses/e1': conflict })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Remover' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('O gasto já tem quitação.')
   })
 })
