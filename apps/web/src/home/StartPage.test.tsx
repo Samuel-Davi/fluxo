@@ -37,6 +37,16 @@ describe('início', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe('25')
   })
 
+  it('com os valores ocultos, a barra não revela quanto foi pago', async () => {
+    openApp('/', { 'GET /api/invoices': invoices })
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Ocultar valores' }))
+    const current = screen.getByRole('link', { name: /Fatura atual/ })
+    const bar = within(current).getByRole('progressbar', { name: 'Pago da fatura' })
+    expect(bar.getAttribute('aria-valuenow')).toBeNull()
+    expect((bar.firstElementChild as HTMLElement).style.width).toBe('0%')
+    localStorage.clear()
+  })
+
   it('a fatura em destaque leva às faturas, na mesma fatura', async () => {
     const { calls } = openApp('/', {
       'GET /api/invoices': invoices,

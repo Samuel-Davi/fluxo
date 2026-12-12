@@ -27,7 +27,7 @@ export default defineConfig({
       workbox: {
         navigateFallbackDenylist: [/^\/api\//],
         // Só o subconjunto latino da fonte entra no cache; os outros o navegador nem baixa.
-        globPatterns: ['**/*.{js,css,html}', '**/manrope-latin*.woff2'],
+        globPatterns: ['**/*.{js,css,html}', '**/manrope-latin-wght*.woff2'],
       },
     }),
   ],
