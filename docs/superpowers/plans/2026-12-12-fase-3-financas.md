@@ -103,6 +103,7 @@ Revisão da branch com Opus; corrigir o que for crítico ou importante; testes; 
 
 - Índice em `Settlement(shareId)` testado no `fluxo_bench` e não criado: não melhorou o resumo (ADR 0013). Sem migration nova.
 - A lista de faturas sem filtro falha (`P2029`, limite de parâmetros) com 39.859 parcelas de um usuário. Registrado no ADR 0013 como pendência para decidir na revisão.
+- Revisão final: `useFetch` descarta o dado ao trocar de caminho; o gasto busca cartões e pessoas com `?includeArchived=true` e só mostra arquivados que já estão nele; 0 em valor ou percentual deixa a pessoa de fora; `changed: false` não oferece "Desfazer".
 
 ## Contrato das rotas (Task 2)
 

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openApp } from '../test/fake-finance.js'
+import { card, openApp, people } from '../test/fake-finance.js'
 
 const expense = {
   id: 'e1',
@@ -239,5 +239,89 @@ describe('gastos', () => {
     await user.click(await screen.findByRole('button', { name: 'Remover' }))
 
     expect((await screen.findByRole('alert')).textContent).toBe('O gasto já tem quitação.')
+  })
+
+  it('reabrir Editar não usa o detalhe antigo', async () => {
+    const both = [
+      { personId: 'p1', personName: 'Eu', amountCents: 3000 },
+      { personId: 'p2', personName: 'Ana', amountCents: 2000 },
+    ]
+    let first = true
+    let finish = () => {}
+    openApp('/', {
+      'GET /api/expenses': list,
+      'GET /api/expenses/e1': () => {
+        if (first) {
+          first = false
+          return Promise.resolve(detail([{ ...both[0]!, amountCents: 5000 }]))
+        }
+        return new Promise((done) => {
+          finish = () => done(detail(both))
+        })
+      },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Editar' }))
+    const item = within(screen.getByRole('listitem'))
+    await user.click(await item.findByRole('button', { name: 'Cancelar' }))
+    await user.click(item.getByRole('button', { name: 'Editar' }))
+
+    expect(item.queryByRole('button', { name: 'Salvar' })).toBeNull()
+    finish()
+    expect((await item.findByLabelText<HTMLInputElement>('Ana (R$)')).value).toBe('20,00')
+  })
+
+  it('editar mantém cartão e pessoa arquivados que já estão no gasto', async () => {
+    const old = '2026-01-01T00:00:00.000Z'
+    openApp('/', {
+      'GET /api/expenses': { status: 200, body: [{ ...expense, cardId: 'c9' }] },
+      'GET /api/cards?includeArchived=true': {
+        status: 200,
+        body: [card, { ...card, id: 'c9', name: 'Antigo', archivedAt: old }],
+      },
+      'GET /api/people?includeArchived=true': {
+        status: 200,
+        body: [
+          ...people,
+          { ...people[1], id: 'p3', name: 'Bia', archivedAt: old },
+          { ...people[1], id: 'p4', name: 'Caio', archivedAt: old },
+        ],
+      },
+      'GET /api/expenses/e1': {
+        status: 200,
+        body: {
+          ...expense,
+          cardId: 'c9',
+          installments: [],
+          shares: [{ personId: 'p3', personName: 'Bia', amountCents: 5000 }],
+        },
+      },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Editar' }))
+    const item = within(screen.getByRole('listitem'))
+
+    expect((await item.findByLabelText<HTMLSelectElement>('Cartão')).value).toBe('c9')
+    expect(item.getByLabelText<HTMLInputElement>('Bia (R$)').value).toBe('50,00')
+    expect(item.queryByLabelText('Caio (R$)')).toBeNull()
+    // O cadastro novo continua só com os ativos.
+    expect(screen.getAllByRole('option', { name: 'Antigo' })).toHaveLength(1)
+  })
+
+  it.each([
+    ['amounts', { Eu: '10', Ana: '0' }, { entries: [{ personId: 'p1', amountCents: 1000 }] }],
+    ['percent', { Eu: '100', Ana: '0,00' }, { entries: [{ personId: 'p1', basisPoints: 10000 }] }],
+  ])('divisão %s: digitar 0 deixa a pessoa de fora', async (mode, typed, split) => {
+    const { writes } = openApp('/', { 'POST /api/expenses': { status: 201, body: expense } })
+    const user = userEvent.setup()
+    await fill(user, '10')
+    await user.selectOptions(screen.getByLabelText('Divisão'), mode)
+    for (const [name, text] of Object.entries(typed)) {
+      await user.type(screen.getByLabelText(new RegExp(`^${name} \\(`)), text)
+    }
+    await user.click(save())
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]?.body).toMatchObject({ split: { mode, ...split } })
   })
 })

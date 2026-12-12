@@ -116,4 +116,17 @@ describe('faturas', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({ method: 'PATCH', body: { dueDate: '2020-02-10' } })
   })
+
+  it('mover para a mesma fatura não oferece Desfazer', async () => {
+    openApp('/faturas', {
+      ...routes,
+      'PATCH /api/installments/i1': { status: 200, body: { changed: false } },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Mudar fatura' }))
+    await user.click(screen.getByRole('button', { name: 'Mover' }))
+
+    expect(await screen.findByText('A parcela já estava nessa fatura.')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+  })
 })

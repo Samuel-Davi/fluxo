@@ -1,3 +1,4 @@
+import type { InstallmentResponse } from '@fluxo/shared'
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext.js'
 import { send } from '../lib/api.js'
@@ -10,10 +11,11 @@ type Props = {
   item: InvoiceDetail['items'][number]
   dueDate: string
   onChanged: (text: string) => void
+  onUnchanged: (text: string) => void
 }
 
 // Uma parcela da fatura: quitar a parte de alguém ou mover para outra fatura.
-export function InvoiceItem({ item, dueDate, onChanged }: Props) {
+export function InvoiceItem({ item, dueDate, onChanged, onUnchanged }: Props) {
   const { api } = useAuth()
   const { sending, error, run } = useSubmit()
   const [open, setOpen] = useState<string | null>(null) // id da share ou 'move'
@@ -21,14 +23,16 @@ export function InvoiceItem({ item, dueDate, onChanged }: Props) {
   function write(
     event: FormEvent<HTMLFormElement>,
     text: string,
-    request: (data: FormData) => Promise<unknown>,
+    // `changed: false` na resposta = a API não gravou nada.
+    request: (data: FormData) => Promise<{ changed?: boolean }>,
   ) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     void run(async () => {
-      await request(data)
+      const { changed } = await request(data)
       setOpen(null)
-      onChanged(text)
+      if (changed === false) onUnchanged('A parcela já estava nessa fatura.')
+      else onChanged(text)
     })
   }
 
@@ -62,7 +66,7 @@ export function InvoiceItem({ item, dueDate, onChanged }: Props) {
             <form
               onSubmit={(event) =>
                 write(event, 'Quitação salva.', async (data) =>
-                  api.fetch(
+                  api.fetch<object>(
                     `/api/shares/${share.id}/settlements`,
                     send('POST', {
                       amountCents: requireCents(data.get('amount')),
@@ -101,7 +105,7 @@ export function InvoiceItem({ item, dueDate, onChanged }: Props) {
           <form
             onSubmit={(event) =>
               write(event, 'Parcela movida.', (data) =>
-                api.fetch(
+                api.fetch<InstallmentResponse>(
                   `/api/installments/${item.installmentId}`,
                   send('PATCH', { dueDate: data.get('dueDate') }),
                 ),

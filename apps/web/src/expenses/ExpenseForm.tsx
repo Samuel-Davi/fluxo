@@ -22,8 +22,11 @@ export function ExpenseForm({ cards, people, expense, onSaved, onCancel }: Props
   const self = people.find((person) => person.isSelf)
   const onlySelf = !expense || expense.shares.every((share) => share.personId === self?.id)
   const [mode, setMode] = useState<SplitMode>(onlySelf ? 'self' : 'amounts')
-  // Um cartão arquivado continua na lista ao editar um gasto dele.
+  // Arquivados só aparecem ao editar um gasto em que já estão.
   const options = cards.filter((card) => !card.archivedAt || card.id === expense?.cardId)
+  const sharers = people.filter(
+    (person) => !person.archivedAt || expense?.shares.some((s) => s.personId === person.id),
+  )
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -31,7 +34,7 @@ export function ExpenseForm({ cards, people, expense, onSaved, onCancel }: Props
     const data = new FormData(form)
     void run(async () => {
       const totalCents = requireCents(data.get('amount'))
-      let split = readSplit(mode, data, people)
+      let split = readSplit(mode, data, sharers)
       // Ao editar, "só eu" precisa ser dito: sem `split` a API mantém a divisão anterior.
       if (!split && expense && self) split = { mode: 'equal', personIds: [self.id] }
       const body = {
@@ -97,7 +100,7 @@ export function ExpenseForm({ cards, people, expense, onSaved, onCancel }: Props
           required
         />
       </label>
-      <SplitFields people={people} mode={mode} onModeChange={setMode} shares={expense?.shares} />
+      <SplitFields people={sharers} mode={mode} onModeChange={setMode} shares={expense?.shares} />
       {error && <p role="alert">{error}</p>}
       <button type="submit" disabled={sending}>
         Salvar

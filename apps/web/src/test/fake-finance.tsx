@@ -31,8 +31,8 @@ export function openApp(path: string, routes: Record<string, Reply | (() => Prom
     }
     const reply = routes[`${method} ${url}`]
     if (reply) return typeof reply === 'function' ? reply() : reply
-    if (url === '/api/cards') return { status: 200, body: [card] }
-    if (url === '/api/people') return { status: 200, body: people }
+    if (url.startsWith('/api/cards')) return { status: 200, body: [card] }
+    if (url.startsWith('/api/people')) return { status: 200, body: people }
     if (method === 'GET') return { status: 200, body: [] }
     return { status: 404, body: { error: { code: 'NOT_FOUND', message: `Sem rota: ${url}` } } }
   })

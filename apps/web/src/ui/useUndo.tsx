@@ -19,6 +19,8 @@ export function useUndo(onUndone: () => void) {
 
   return {
     written: (text: string) => setNotice({ text, undoable: true }),
+    // Nada foi gravado: desfazer agora reverteria a ação anterior.
+    unchanged: (text: string) => setNotice({ text, undoable: false }),
     banner: notice && (
       <div className="notice" role="status">
         <span>{notice.text}</span>

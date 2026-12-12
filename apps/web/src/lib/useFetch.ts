@@ -9,6 +9,10 @@ export function useFetch<T>(path: string | null) {
   const [state, setState] = useState<State<T>>({ path: null, error: '' })
   const [version, setVersion] = useState(0)
 
+  // Trocar de caminho descarta o que veio do anterior: voltar a ele busca de novo,
+  // em vez de montar um formulário com o dado antigo.
+  if (state.path !== null && state.path !== path) setState({ path: null, error: '' })
+
   useEffect(() => {
     if (path === null) return
     let stale = false // a resposta de um filtro antigo não pode sobrescrever a do novo

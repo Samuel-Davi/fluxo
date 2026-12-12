@@ -4,11 +4,11 @@ import type { Person } from '../lib/types.js'
 
 export type SplitMode = 'self' | SplitInput['mode']
 
-// Campos preenchidos -> [pessoa, centavos]; campo vazio fica de fora.
+// Campos preenchidos -> [pessoa, centavos]; vazio ou zero fica de fora.
 function typed(data: FormData, people: Person[]) {
   return people.flatMap((person) => {
     const text = ((data.get(`part:${person.id}`) as string | null) ?? '').trim()
-    if (!text) return []
+    if (!text || /^0+([.,]0{1,2})?$/.test(text)) return [] // zero = fora da divisão
     // "33,33" % são 3333 centésimos de ponto: a mesma leitura do dinheiro.
     const value = parseCents(text)
     if (value === null) throw new Error(`Valor inválido para ${person.name}.`)

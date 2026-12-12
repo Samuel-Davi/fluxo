@@ -124,6 +124,7 @@ export function InvoicesPage() {
                   reload()
                   undo.written(text)
                 }}
+                onUnchanged={undo.unchanged}
               />
             ))}
           </ul>

@@ -9,8 +9,8 @@ import { useUndo } from '../ui/useUndo.js'
 import { ExpenseForm } from './ExpenseForm.js'
 
 export function ExpensesSection() {
-  const cards = useFetch<Card[]>('/api/cards')
-  const people = useFetch<Person[]>('/api/people')
+  const cards = useFetch<Card[]>('/api/cards?includeArchived=true')
+  const people = useFetch<Person[]>('/api/people?includeArchived=true')
   const expenses = useFetch<Expense[]>('/api/expenses')
   const [editing, setEditing] = useState<string | null>(null)
   const detail = useFetch<ExpenseDetail>(editing && `/api/expenses/${editing}`)
