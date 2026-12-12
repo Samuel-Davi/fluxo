@@ -339,6 +339,7 @@ model AuditLog {
   entityType String
   entityId   String
   action     String // create | update | delete | undo
+  undoneAt   DateTime? @db.Timestamptz(3) // preenchido quando o "desfaz" reverte a ação
   payload    Json?
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
 

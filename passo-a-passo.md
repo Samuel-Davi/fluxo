@@ -28,9 +28,9 @@ Antes (até 01/12/2026): fases da IA paga dentro da API. A ordem mudou com os AD
 
 ## Fase 2 — Web instalável
 
-- [ ] **6.1 CC + VOCÊ — App React** em `apps/web`. CC gera o scaffold (Vite, TypeScript, roteador); VOCÊ escreve o login, a rota protegida e o cliente HTTP com o token JWT. _Estudar:_ onde guardar o token no navegador (localStorage ou cookie httpOnly) e os riscos de cada opção. _Decidido pelo ADR 0006:_ refresh token em cookie httpOnly e access token em memória.
-- [ ] **6.5 VOCÊ — Gasto pela web.** Formulário responsivo (mobile-first) de gasto à vista e lista dos gastos, instalável como PWA. _Pronto:_ um gasto registrado pelo navegador do celular aparece na lista.
-- [ ] **6.4 VOCÊ — Testes de componente** (Vitest + React Testing Library) **e deploy.** _Pronto:_ dashboard publicado, com login funcionando.
+- [x] **6.1 CC + VOCÊ — App React** em `apps/web`. CC gera o scaffold (Vite, TypeScript, roteador); VOCÊ escreve o login, a rota protegida e o cliente HTTP com o token JWT. _Estudar:_ onde guardar o token no navegador (localStorage ou cookie httpOnly) e os riscos de cada opção. _Decidido pelo ADR 0006:_ refresh token em cookie httpOnly e access token em memória.
+- [x] **6.5 VOCÊ — Gasto pela web.** Formulário responsivo (mobile-first) de gasto à vista e lista dos gastos, instalável como PWA. _Pronto:_ um gasto registrado pelo navegador do celular aparece na lista.
+- [x] **6.4 VOCÊ — Testes de componente** (Vitest + React Testing Library) **e deploy.** _Pronto:_ dashboard publicado, com login funcionando.
 
 ## Fase 3 — Finanças completas (o coração; você escreve)
 

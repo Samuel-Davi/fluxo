@@ -1,0 +1,24 @@
+import type {
+  AccountResponse,
+  CardResponse,
+  ExpenseDetailResponse,
+  ExpenseResponse,
+  IncomeResponse,
+  InvoiceDetailResponse,
+  InvoiceResponse,
+  PersonResponse,
+} from '@fluxo/shared'
+
+// Pelo JSON as datas chegam como texto.
+type Json<T> = {
+  [K in keyof T]: T[K] extends Date ? string : T[K] extends Date | null ? string | null : T[K]
+}
+
+export type Account = AccountResponse
+export type Card = Json<CardResponse>
+export type Person = Json<PersonResponse>
+export type Expense = Json<ExpenseResponse>
+export type ExpenseDetail = Json<ExpenseDetailResponse>
+export type Income = Json<IncomeResponse>
+export type Invoice = InvoiceResponse
+export type InvoiceDetail = InvoiceDetailResponse

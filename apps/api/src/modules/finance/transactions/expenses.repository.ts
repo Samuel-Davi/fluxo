@@ -1,39 +1,220 @@
-import type { CreateExpenseInput } from '@fluxo/shared'
-import type { PrismaClient } from '../../../generated/prisma/client.js'
+import type {
+  CreateExpenseInput,
+  ListExpensesQuery,
+  SplitInput,
+  UpdateExpenseInput,
+} from '@fluxo/shared'
+import type { Prisma, PrismaClient } from '../../../generated/prisma/client.js'
+import { definedOnly } from '../../../core/db/errors.js'
 import { AppError } from '../../../core/errors/app-error.js'
+import { splitTotal } from '../domain/split.js'
+import { assertCategory, assertPeople, notFound, ownedCard, selfPersonId, today } from '../refs.js'
+import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.js'
+import { createInstallments } from './installments.js'
+import { takeSnapshot } from './snapshot.js'
 
 // Toda função recebe o userId primeiro (ADR 0003).
-const include = { card: { select: { name: true } } } as const
+const include = {
+  card: { select: { name: true } },
+  category: { select: { name: true } },
+} satisfies Prisma.TransactionInclude
 
-export async function createExpense(
-  prisma: PrismaClient,
-  userId: string,
-  { purchaseDate, merchant, note, ...data }: CreateExpenseInput,
-) {
-  const card = await prisma.card.findFirst({
-    where: { id: data.cardId, userId, archivedAt: null },
-    select: { id: true },
+const detailInclude = {
+  ...include,
+  installments: {
+    orderBy: { number: 'asc' },
+    include: {
+      shares: {
+        orderBy: [{ person: { isSelf: 'desc' } }, { person: { name: 'asc' } }],
+        include: {
+          person: { select: { name: true } },
+          settlements: { select: { amountCents: true } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.TransactionInclude
+
+const expenseNotFound = () => notFound('Gasto não encontrado.')
+
+const personIdsOf = (split: SplitInput): string[] => {
+  switch (split.mode) {
+    case 'equal':
+      return split.personIds
+    case 'rest':
+      return [split.restPersonId, ...split.entries.map((e) => e.personId)]
+    default:
+      return split.entries.map((e) => e.personId)
+  }
+}
+
+async function findExpense(tx: Tx | PrismaClient, userId: string, id: string) {
+  const row = await tx.transaction.findFirst({
+    where: { id, userId, kind: 'CARD_EXPENSE', deletedAt: null },
+    include: detailInclude,
   })
-  if (!card) throw new AppError(404, 'NOT_FOUND', 'Cartão não encontrado.')
+  if (!row) throw expenseNotFound()
+  return row
+}
+export type ExpenseRow = Awaited<ReturnType<typeof findExpense>>
+export const getExpense = (prisma: PrismaClient, userId: string, id: string) =>
+  findExpense(prisma, userId, id)
 
-  return prisma.transaction.create({
-    data: {
-      ...data,
+export function listExpenses(prisma: PrismaClient, userId: string, query: ListExpensesQuery) {
+  const { from, to, cardId, merchant, limit } = query
+  return prisma.transaction.findMany({
+    where: {
       userId,
       kind: 'CARD_EXPENSE',
-      purchaseDate: new Date(purchaseDate), // meia-noite UTC = a própria data em @db.Date
-      merchant: merchant ?? null,
-      note: note || null,
+      deletedAt: null,
+      purchaseDate: definedOnly({ gte: from && toDate(from), lte: to && toDate(to) }),
+      ...(cardId && { cardId }),
+      ...(merchant && { merchant: { contains: merchant, mode: 'insensitive' } }),
     },
+    orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
+    take: limit,
     include,
   })
 }
 
-export function listExpenses(prisma: PrismaClient, userId: string, limit: number) {
-  return prisma.transaction.findMany({
-    where: { userId, kind: 'CARD_EXPENSE', deletedAt: null },
-    orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
-    take: limit,
-    include,
+export function createExpense(prisma: PrismaClient, userId: string, input: CreateExpenseInput) {
+  return inUserTransaction(prisma, userId, async (tx) => {
+    const { cardId, split, totalCents, installmentCount, categoryId } = input
+    const card = await ownedCard(tx, userId, cardId)
+    await assertCategory(tx, userId, categoryId, 'EXPENSE')
+    if (split) await assertPeople(tx, userId, personIdsOf(split))
+    const totals = splitTotal(
+      totalCents,
+      split ?? { mode: 'equal', personIds: [await selfPersonId(tx, userId)] },
+    )
+    const purchaseDate = input.purchaseDate ?? (await today(tx, userId))
+
+    const { id } = await tx.transaction.create({
+      data: {
+        userId,
+        kind: 'CARD_EXPENSE',
+        cardId,
+        categoryId: categoryId ?? null,
+        description: input.description,
+        merchant: input.merchant ?? null,
+        note: input.note || null,
+        totalCents,
+        installmentCount,
+        purchaseDate: toDate(purchaseDate),
+      },
+    })
+    await createInstallments(tx, userId, {
+      transactionId: id,
+      card,
+      purchaseDate,
+      totalCents,
+      installmentCount,
+      totals,
+    })
+    await audit(tx, userId, { entityType: 'Transaction', entityId: id, action: 'create' })
+    return findExpense(tx, userId, id)
+  })
+}
+
+// Parte de cada pessoa no gasto como está gravado.
+export function totalsByPerson(row: ExpenseRow) {
+  const totals = new Map<string, { name: string; amountCents: number }>()
+  for (const { shares } of row.installments) {
+    for (const { personId, person, amountCents } of shares) {
+      const total = totals.get(personId) ?? { name: person.name, amountCents: 0 }
+      total.amountCents += amountCents
+      totals.set(personId, total)
+    }
+  }
+  return totals
+}
+
+const hasSettlements = (row: ExpenseRow) =>
+  row.installments.some((i) => i.shares.some((s) => s.settlements.length > 0))
+
+const blocked = () =>
+  new AppError(409, 'HAS_SETTLEMENTS', 'Há quitações neste gasto. Desfaça-as antes.')
+
+export function updateExpense(
+  prisma: PrismaClient,
+  userId: string,
+  id: string,
+  { split, purchaseDate, ...input }: UpdateExpenseInput,
+) {
+  return inUserTransaction(prisma, userId, async (tx) => {
+    const row = await findExpense(tx, userId, id)
+    const cardId = input.cardId ?? row.cardId!
+    const totalCents = input.totalCents ?? row.totalCents
+    const installmentCount = input.installmentCount ?? row.installmentCount
+    const date = purchaseDate ?? toDateText(row.purchaseDate)
+    await assertCategory(tx, userId, input.categoryId, 'EXPENSE')
+
+    const current = new Map(
+      [...totalsByPerson(row)].map(([personId, { amountCents }]) => [personId, amountCents]),
+    )
+    let totals = current
+    if (split) {
+      await assertPeople(tx, userId, personIdsOf(split), new Set(current.keys()))
+      totals = splitTotal(totalCents, split)
+    } else if (totalCents !== row.totalCents || current.size === 0) {
+      // Com mais de uma pessoa não dá para adivinhar como repartir o valor novo.
+      if (current.size > 1) {
+        throw new AppError(400, 'SPLIT_REQUIRED', 'O valor mudou: informe a divisão de novo.')
+      }
+      const [only] = current.keys()
+      totals = new Map([[only ?? (await selfPersonId(tx, userId)), totalCents]])
+    }
+
+    const regenerate =
+      cardId !== row.cardId ||
+      totalCents !== row.totalCents ||
+      installmentCount !== row.installmentCount ||
+      date !== toDateText(row.purchaseDate) ||
+      row.installments.length === 0 ||
+      totals.size !== current.size ||
+      [...totals].some(([personId, cents]) => current.get(personId) !== cents)
+    if (regenerate && hasSettlements(row)) throw blocked()
+
+    const before = await takeSnapshot(tx, id, regenerate)
+    await tx.transaction.update({
+      where: { id },
+      data: {
+        ...definedOnly(input),
+        ...(input.note !== undefined && { note: input.note || null }),
+        purchaseDate: toDate(date),
+      },
+    })
+    if (regenerate) {
+      // Trocar de cartão exige um cartão ativo; no mesmo cartão, vale mesmo arquivado.
+      const card =
+        cardId === row.cardId
+          ? await tx.card.findUniqueOrThrow({ where: { id: cardId } })
+          : await ownedCard(tx, userId, cardId)
+      await tx.installment.deleteMany({ where: { transactionId: id } })
+      await createInstallments(tx, userId, {
+        transactionId: id,
+        card,
+        purchaseDate: date,
+        totalCents,
+        installmentCount,
+        totals,
+      })
+    }
+    await audit(tx, userId, {
+      entityType: 'Transaction',
+      entityId: id,
+      action: 'update',
+      payload: before,
+    })
+    return findExpense(tx, userId, id)
+  })
+}
+
+export function deleteExpense(prisma: PrismaClient, userId: string, id: string) {
+  return inUserTransaction(prisma, userId, async (tx) => {
+    const row = await findExpense(tx, userId, id)
+    if (hasSettlements(row)) throw blocked()
+    await tx.transaction.update({ where: { id }, data: { deletedAt: new Date() } })
+    await audit(tx, userId, { entityType: 'Transaction', entityId: id, action: 'delete' })
   })
 }

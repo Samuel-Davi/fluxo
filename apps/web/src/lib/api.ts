@@ -29,14 +29,11 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   return body as T
 }
 
-const post = (body?: unknown): RequestInit =>
+// Sem corpo não vai content-type: a API recusa JSON vazio.
+export const send = (method: string, body?: unknown): RequestInit =>
   body === undefined
-    ? { method: 'POST' }
-    : {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      }
+    ? { method }
+    : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
 
 export function createApiClient() {
   // Só em memória: um token em localStorage ficaria ao alcance de um script injetado (ADR 0006).
@@ -47,7 +44,7 @@ export function createApiClient() {
   async function renew(): Promise<boolean> {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        const data = await request<{ accessToken: string }>('/api/auth/refresh', post())
+        const data = await request<{ accessToken: string }>('/api/auth/refresh', send('POST'))
         accessToken = data.accessToken
         return true
       } catch (error) {
@@ -89,11 +86,11 @@ export function createApiClient() {
     },
     async login(email: string, password: string) {
       const input: LoginInput = { email, password }
-      const data = await request<{ accessToken: string }>('/api/auth/login', post(input))
+      const data = await request<{ accessToken: string }>('/api/auth/login', send('POST', input))
       accessToken = data.accessToken
     },
     async logout() {
-      await request('/api/auth/logout', post())
+      await request('/api/auth/logout', send('POST'))
       accessToken = null
     },
     onSessionExpired(listener: () => void) {

@@ -16,6 +16,11 @@ import { prismaPlugin } from './core/db/prisma.plugin.js'
 import { errorHandler } from './core/errors/error-handler.js'
 import { healthRoutes } from './core/health/health.routes.js'
 import { securityPlugin } from './core/security/security.plugin.js'
+import { catalogRoutes } from './modules/finance/catalog/catalog.routes.js'
+import { invoicesRoutes } from './modules/finance/invoices/invoices.routes.js'
+import { reportsRoutes } from './modules/finance/reports/reports.routes.js'
+import { incomesRoutes } from './modules/finance/transactions/incomes.routes.js'
+import { undoRoutes } from './modules/finance/undo/undo.routes.js'
 import { cardsRoutes } from './modules/finance/cards/cards.routes.js'
 import { peopleRoutes } from './modules/finance/people/people.routes.js'
 import { expensesRoutes } from './modules/finance/transactions/expenses.routes.js'
@@ -57,6 +62,11 @@ export async function buildApp(env: Env) {
   await app.register(cardsRoutes, { prefix: '/api/cards' })
   await app.register(peopleRoutes, { prefix: '/api/people' })
   await app.register(expensesRoutes, { prefix: '/api/expenses' })
+  await app.register(incomesRoutes, { prefix: '/api/incomes' })
+  await app.register(invoicesRoutes, { prefix: '/api' })
+  await app.register(catalogRoutes, { prefix: '/api' })
+  await app.register(reportsRoutes, { prefix: '/api' })
+  await app.register(undoRoutes, { prefix: '/api' })
 
   return app
 }

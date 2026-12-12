@@ -1,99 +1,94 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useAuth } from '../auth/AuthContext.js'
-import { formatDate, todayLocal } from '../lib/date.js'
-import { formatCents, parseCents } from '../lib/money.js'
-import type { Card, Expense } from './types.js'
+import { useState } from 'react'
+import { formatDate } from '../lib/date.js'
+import { formatCents } from '../lib/money.js'
+import type { Card, Expense, ExpenseDetail, Person } from '../lib/types.js'
+import { useFetch } from '../lib/useFetch.js'
+import { RemoveButton } from '../ui/RemoveButton.js'
+import { Status } from '../ui/Status.js'
+import { useUndo } from '../ui/useUndo.js'
+import { ExpenseForm } from './ExpenseForm.js'
 
 export function ExpensesSection() {
-  const { api } = useAuth()
-  const [cards, setCards] = useState<Card[]>([])
-  const [expenses, setExpenses] = useState<Expense[]>([])
-  const [error, setError] = useState('')
-  const [sending, setSending] = useState(false)
-  // O estado só muda no próximo render; o ref barra o segundo toque que chega antes dele.
-  const busy = useRef(false)
+  const cards = useFetch<Card[]>('/api/cards?includeArchived=true')
+  const people = useFetch<Person[]>('/api/people?includeArchived=true')
+  const expenses = useFetch<Expense[]>('/api/expenses')
+  const [editing, setEditing] = useState<string | null>(null)
+  const detail = useFetch<ExpenseDetail>(editing && `/api/expenses/${editing}`)
+  const [formKey, setFormKey] = useState(0) // trocar a chave limpa o formulário
+  const undo = useUndo(() => {
+    setEditing(null)
+    expenses.reload()
+  })
 
-  useEffect(() => {
-    void Promise.all([api.fetch<Card[]>('/api/cards'), api.fetch<Expense[]>('/api/expenses')])
-      .then(([loadedCards, loadedExpenses]) => {
-        setCards(loadedCards.filter((card) => !card.archivedAt))
-        setExpenses(loadedExpenses)
-      })
-      .catch((cause: Error) => setError(cause.message))
-  }, [api])
+  function saved(text: string) {
+    setEditing(null)
+    expenses.reload()
+    undo.written(text)
+  }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy.current) return
-    const form = event.currentTarget
-    const data = new FormData(form)
-    const totalCents = parseCents(data.get('amount') as string)
-    if (totalCents === null) {
-      setError('Informe um valor válido, como 10,98.')
-      return
-    }
-    busy.current = true
-    setSending(true)
-    setError('')
-    try {
-      const created = await api.fetch<Expense>('/api/expenses', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          cardId: data.get('cardId'),
-          description: data.get('description'),
-          totalCents,
-          purchaseDate: data.get('purchaseDate'),
-        }),
-      })
-      setExpenses((current) => [created, ...current])
-      form.reset()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Não foi possível salvar.')
-    } finally {
-      busy.current = false
-      setSending(false)
-    }
+  if (!cards.data || !people.data || !expenses.data) {
+    return (
+      <Status
+        error={cards.error || people.error || expenses.error}
+        onRetry={() => {
+          cards.reload()
+          people.reload()
+          expenses.reload()
+        }}
+      />
+    )
   }
 
   return (
     <>
-      <form onSubmit={(event) => void submit(event)}>
-        <label>
-          Cartão
-          <select name="cardId" required>
-            {cards.map((card) => (
-              <option key={card.id} value={card.id}>
-                {card.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Descrição
-          <input name="description" maxLength={120} required />
-        </label>
-        <label>
-          Valor (R$)
-          <input name="amount" inputMode="decimal" autoComplete="off" required />
-        </label>
-        <label>
-          Data
-          <input name="purchaseDate" type="date" defaultValue={todayLocal()} required />
-        </label>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={sending}>
-          Salvar
-        </button>
-      </form>
+      <h2>Novo gasto</h2>
+      <ExpenseForm
+        key={formKey}
+        cards={cards.data}
+        people={people.data}
+        onSaved={() => {
+          setFormKey((key) => key + 1)
+          saved('Gasto salvo.')
+        }}
+      />
+      {undo.banner}
+      <h2>Gastos</h2>
+      {expenses.data.length === 0 && <p>Nenhum gasto ainda.</p>}
       <ul>
-        {expenses.map((expense) => (
+        {expenses.data.map((expense) => (
           <li key={expense.id}>
             <strong>{expense.description}</strong>
             <span>{formatCents(expense.totalCents)}</span>
             <small>
               {expense.cardName} · {formatDate(expense.purchaseDate)}
+              {expense.installmentCount > 1 && ` · ${expense.installmentCount}x`}
             </small>
+            {editing === expense.id ? (
+              <div className="wide">
+                {detail.data ? (
+                  <ExpenseForm
+                    cards={cards.data!}
+                    people={people.data!}
+                    expense={detail.data}
+                    onSaved={() => saved('Gasto alterado.')}
+                    onCancel={() => setEditing(null)}
+                  />
+                ) : (
+                  <Status error={detail.error} onRetry={detail.reload} />
+                )}
+              </div>
+            ) : (
+              <div className="wide actions">
+                <button type="button" onClick={() => setEditing(expense.id)}>
+                  Editar
+                </button>
+                <RemoveButton
+                  path={`/api/expenses/${expense.id}`}
+                  question={`Remover o gasto "${expense.description}"?`}
+                  onRemoved={() => saved('Gasto removido.')}
+                />
+              </div>
+            )}
           </li>
         ))}
       </ul>

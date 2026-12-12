@@ -24,7 +24,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('App', () => {
   it('com sessão válida, abre a tela inicial', async () => {
-    fakeApi(() => session())
+    fakeApi((path) => (path === '/api/auth/refresh' ? session() : { status: 200, body: [] }))
     open()
     expect(await screen.findByRole('heading', { name: 'Fluxo' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Sair' })).toBeDefined()
@@ -54,7 +54,8 @@ describe('App', () => {
   it('entra, não guarda nada no navegador e sai', async () => {
     const calls = fakeApi((path) => {
       if (path === '/api/auth/login') return session()
-      return path === '/api/auth/logout' ? { status: 204 } : unauthorized
+      if (path === '/api/auth/logout') return { status: 204 }
+      return path === '/api/auth/refresh' ? unauthorized : { status: 200, body: [] }
     })
     open('/login')
     const user = await fillLogin()
