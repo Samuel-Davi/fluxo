@@ -6,6 +6,9 @@ import { RequireAuth } from './auth/RequireAuth.js'
 import { Layout } from './Layout.js'
 import { HideValuesProvider } from './ui/HideValuesProvider.js'
 
+const CatalogPage = lazy(() =>
+  import('./catalog/CatalogPage.js').then((m) => ({ default: m.CatalogPage })),
+)
 const StartPage = lazy(() => import('./home/StartPage.js').then((m) => ({ default: m.StartPage })))
 const NewExpensePage = lazy(() =>
   import('./expenses/NewExpensePage.js').then((m) => ({ default: m.NewExpensePage })),
@@ -33,6 +36,7 @@ export function App() {
               <Route path="/gastos" element={<ExpensesPage />} />
               <Route path="/faturas" element={<InvoicesPage />} />
               <Route path="/entradas" element={<IncomesPage />} />
+              <Route path="/cadastros" element={<CatalogPage />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

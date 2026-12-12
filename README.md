@@ -24,6 +24,7 @@ _Todos os dados das capturas são fictícios._
 - **Divisão** de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim".
 - **Quem te deve**, com quitação parcial e atalho que abre a fatura já filtrada.
 - **Alterar, remover e desfazer** a última ação, com registro de auditoria.
+- **Cartões e pessoas** cadastrados, editados e arquivados pela própria web.
 - **Entradas** (renda) e relatório de gastos por estabelecimento, categoria ou pessoa (o relatório ainda só na API).
 - Web responsiva e instalável (PWA), com tema claro e escuro e opção de ocultar valores.
 
@@ -108,7 +109,8 @@ Outros comandos: `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` e `p
 - Comandos por texto e voz ainda não existem.
 - Tarefas e projetos estão só no schema do banco.
 - A regra de fechamento da fatura ainda não foi conferida com faturas reais. A fatura de uma parcela pode ser mudada à mão.
-- Não há tela para cadastrar cartões e pessoas: hoje é pela API (`/docs`) ou pelo seed.
+- Cartão ou pessoa arquivada não pode ser desarquivada.
+- Mudar os dias de um cartão não recalcula as faturas já criadas.
 - Não há cadastro de usuário nem recuperação de senha.
 - Não funciona sem internet.
 - A API usa o plano gratuito do Render, que dorme: a primeira chamada pode levar cerca de um minuto.

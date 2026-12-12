@@ -1,5 +1,5 @@
 import { Suspense, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from './auth/AuthContext.js'
 import { useHideValues } from './ui/hideValues.js'
 import { Icon, type IconName } from './ui/Icon.js'
@@ -20,13 +20,19 @@ export function Layout() {
   const { dark, toggle: toggleTheme } = useTheme()
   const { pathname } = useLocation()
   const [error, setError] = useState('')
-  const title = TABS.find((tab) => tab.to === pathname)?.title ?? 'Fluxo'
+  const title =
+    pathname === '/cadastros'
+      ? 'Cadastros'
+      : (TABS.find((tab) => tab.to === pathname)?.title ?? 'Fluxo')
 
   return (
     <>
       <header className="appbar">
         <div>
           <h1>{title}</h1>
+          <Link className="round" to="/cadastros" aria-label="Cartões e pessoas">
+            <Icon name="users" />
+          </Link>
           <button
             type="button"
             className="round"
