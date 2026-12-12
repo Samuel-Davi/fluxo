@@ -16,7 +16,7 @@ export default defineConfig({
         lang: 'pt-BR',
         display: 'standalone',
         theme_color: '#0f766e',
-        background_color: '#ffffff',
+        background_color: '#f3f6f5',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -24,7 +24,11 @@ export default defineConfig({
         ],
       },
       // Nada da API é guardado pelo service worker: dado financeiro vem sempre da rede.
-      workbox: { navigateFallbackDenylist: [/^\/api\//] },
+      workbox: {
+        navigateFallbackDenylist: [/^\/api\//],
+        // Só o subconjunto latino da fonte entra no cache; os outros o navegador nem baixa.
+        globPatterns: ['**/*.{js,css,html}', '**/manrope-latin-wght*.woff2'],
+      },
     }),
   ],
   // Mesma origem em desenvolvimento (ADR 0006); em produção quem repassa é o Render.

@@ -2,16 +2,18 @@ import { useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext.js'
 import { send } from '../lib/api.js'
 import { formatDate, todayLocal } from '../lib/date.js'
-import { formatCents, requireCents } from '../lib/money.js'
+import { requireCents } from '../lib/money.js'
 import type { Account, Income } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
 import { useSubmit } from '../lib/useSubmit.js'
+import { useMoney } from '../ui/hideValues.js'
 import { RemoveButton } from '../ui/RemoveButton.js'
 import { Status } from '../ui/Status.js'
 import { useUndo } from '../ui/useUndo.js'
 
 export function IncomesPage() {
   const { api } = useAuth()
+  const money = useMoney()
   const accounts = useFetch<Account[]>('/api/accounts')
   const incomes = useFetch<Income[]>('/api/incomes')
   const { sending, error, run } = useSubmit()
@@ -53,11 +55,11 @@ export function IncomesPage() {
 
   return (
     <>
-      <h2>Nova entrada</h2>
       {accounts.data.length === 0 ? (
-        <p>Nenhuma conta cadastrada.</p>
+        <p className="empty">Nenhuma conta cadastrada.</p>
       ) : (
-        <form key={formKey} onSubmit={submit}>
+        <form key={formKey} className="card" onSubmit={submit}>
+          <h2>Nova entrada</h2>
           <label>
             Conta
             <select name="accountId" required>
@@ -87,13 +89,13 @@ export function IncomesPage() {
         </form>
       )}
       {undo.banner}
-      <h2>Entradas</h2>
-      {incomes.data.length === 0 && <p>Nenhuma entrada ainda.</p>}
-      <ul>
+      <h2>Recebidas</h2>
+      {incomes.data.length === 0 && <p className="empty">Nenhuma entrada ainda.</p>}
+      <ul className="list incomes">
         {incomes.data.map((income) => (
           <li key={income.id}>
             <strong>{income.description}</strong>
-            <span>{formatCents(income.totalCents)}</span>
+            <span>{money(income.totalCents)}</span>
             <small>
               {income.accountName} · {formatDate(income.date)}
             </small>

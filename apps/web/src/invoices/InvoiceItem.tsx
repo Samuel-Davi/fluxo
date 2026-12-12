@@ -3,9 +3,10 @@ import { useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext.js'
 import { send } from '../lib/api.js'
 import { formatDate, todayLocal } from '../lib/date.js'
-import { centsToInput, formatCents, requireCents } from '../lib/money.js'
+import { centsToInput, requireCents } from '../lib/money.js'
 import type { InvoiceDetail } from '../lib/types.js'
 import { useSubmit } from '../lib/useSubmit.js'
+import { useMoney } from '../ui/hideValues.js'
 
 type Props = {
   item: InvoiceDetail['items'][number]
@@ -18,6 +19,7 @@ type Props = {
 export function InvoiceItem({ item, dueDate, onChanged, onUnchanged }: Props) {
   const { api } = useAuth()
   const { sending, error, run } = useSubmit()
+  const money = useMoney()
   const [open, setOpen] = useState<string | null>(null) // id da share ou 'move'
 
   function write(
@@ -39,17 +41,17 @@ export function InvoiceItem({ item, dueDate, onChanged, onUnchanged }: Props) {
   return (
     <li>
       <strong>{item.description}</strong>
-      <span>{formatCents(item.amountCents)}</span>
+      <span>{money(item.amountCents)}</span>
       <small>
         {formatDate(item.purchaseDate)} · parcela {item.number}/{item.installmentCount}
       </small>
       {item.shares.map((share) => (
-        <div key={share.id} className="wide">
+        <div key={share.id} className="wide line">
           <div className="row">
             <span>
-              {share.personName}: {formatCents(share.amountCents)}
+              {share.personName}: {money(share.amountCents)}
               <small>
-                {share.missingCents > 0 ? ` · falta ${formatCents(share.missingCents)}` : ' · pago'}
+                {share.missingCents > 0 ? ` · falta ${money(share.missingCents)}` : ' · pago'}
               </small>
             </span>
             {share.missingCents > 0 && open !== share.id && (

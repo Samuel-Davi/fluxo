@@ -1,64 +1,65 @@
 import { useState } from 'react'
 import { formatDate } from '../lib/date.js'
-import { formatCents } from '../lib/money.js'
 import type { Card, Expense, ExpenseDetail, Person } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
+import { useMoney } from '../ui/hideValues.js'
 import { RemoveButton } from '../ui/RemoveButton.js'
 import { Status } from '../ui/Status.js'
 import { useUndo } from '../ui/useUndo.js'
 import { ExpenseForm } from './ExpenseForm.js'
 
-export function ExpensesSection() {
+type Props = {
+  written?: string | undefined // aviso de um gasto recém-salvo
+  onChanged: () => void
+}
+
+// Os últimos gastos, com editar, remover e desfazer.
+export function ExpensesSection({ written, onChanged }: Props) {
+  const money = useMoney()
   const cards = useFetch<Card[]>('/api/cards?includeArchived=true')
   const people = useFetch<Person[]>('/api/people?includeArchived=true')
   const expenses = useFetch<Expense[]>('/api/expenses')
   const [editing, setEditing] = useState<string | null>(null)
   const detail = useFetch<ExpenseDetail>(editing && `/api/expenses/${editing}`)
-  const [formKey, setFormKey] = useState(0) // trocar a chave limpa o formulário
   const undo = useUndo(() => {
     setEditing(null)
     expenses.reload()
-  })
+    onChanged()
+  }, written)
 
   function saved(text: string) {
     setEditing(null)
     expenses.reload()
+    onChanged()
     undo.written(text)
   }
 
   if (!cards.data || !people.data || !expenses.data) {
     return (
-      <Status
-        error={cards.error || people.error || expenses.error}
-        onRetry={() => {
-          cards.reload()
-          people.reload()
-          expenses.reload()
-        }}
-      />
+      <>
+        {undo.banner}
+        <Status
+          error={cards.error || people.error || expenses.error}
+          onRetry={() => {
+            cards.reload()
+            people.reload()
+            expenses.reload()
+          }}
+        />
+      </>
     )
   }
 
   return (
     <>
-      <h2>Novo gasto</h2>
-      <ExpenseForm
-        key={formKey}
-        cards={cards.data}
-        people={people.data}
-        onSaved={() => {
-          setFormKey((key) => key + 1)
-          saved('Gasto salvo.')
-        }}
-      />
       {undo.banner}
-      <h2>Gastos</h2>
-      {expenses.data.length === 0 && <p>Nenhum gasto ainda.</p>}
-      <ul>
+      <h2>Últimos gastos</h2>
+      {expenses.data.length === 0 && <p className="empty">Nenhum gasto ainda.</p>}
+      <ul className="list">
         {expenses.data.map((expense) => (
           <li key={expense.id}>
             <strong>{expense.description}</strong>
-            <span>{formatCents(expense.totalCents)}</span>
+            <span>{money(expense.totalCents)}</span>
             <small>
               {expense.cardName} · {formatDate(expense.purchaseDate)}
               {expense.installmentCount > 1 && ` · ${expense.installmentCount}x`}
