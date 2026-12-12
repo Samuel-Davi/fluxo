@@ -62,3 +62,35 @@ jobs:
             exit 1
           fi
           curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+
+  deploy-web:
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confere os segredos da Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::Faltam os segredos VERCEL_TOKEN, VERCEL_ORG_ID ou VERCEL_PROJECT_ID."
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Publica a web na Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          pnpm dlx vercel@69.0.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@69.0.0 build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@69.0.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import pg from 'pg'
 
-const url = process.env['TEST_DATABASE_URL'] ?? 'postgresql://fluxo:fluxo@localhost:5432/fluxo_test'
+const url = process.env['TEST_DATABASE_URL'] ?? 'postgresql://fluxo:fluxo@localhost:5431/fluxo_test'
 
 // Os testes apagam tudo entre um caso e outro: só rodam num banco cujo nome termina em _test.
 export function assertTestDatabase(databaseUrl: string): void {

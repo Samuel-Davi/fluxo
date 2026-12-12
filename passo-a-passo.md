@@ -39,6 +39,7 @@ Antes (até 01/12/2026): fases da IA paga dentro da API. A ordem mudou com os AD
 - [ ] **2.3 VOCÊ — Parcelamento.** Divide em N, resto de centavos na 1ª parcela, cada parcela na fatura seguinte. _Pronto:_ a soma das parcelas é sempre igual ao total, em vários casos.
 - [ ] **2.4 VOCÊ — Divisão.** Igual, valor fixo, percentual e "resto para mim". _Pronto:_ a soma das shares é sempre igual à parcela; entrada inválida é rejeitada.
 - [ ] **2.5 VOCÊ — `createCardExpense`.** Orquestra 2.2 a 2.4 dentro de `prisma.$transaction`, criando a fatura sob demanda (upsert por cartão + vencimento). _Pronto:_ um gasto em 10x com divisão cria 10 parcelas, as shares e as faturas certas.
+- [ ] **2.5b VOCÊ — Gastos da Fase 2.** A tela da Fase 2 grava só a `Transaction`, sem parcela nem share (`invoiceId` nulo). Gere a parcela e a share "eu" para os gastos já gravados, com um script único ou migration de dados. _Pronto:_ todo gasto antigo tem 1 parcela e 1 share somando o total, e entra na fatura certa.
 - [ ] **2.6 VOCÊ — Resumo da fatura.** Total, por pessoa, pago e falta. _Pronto:_ teste com um exemplo fictício conferido na mão.
 - [ ] **2.7 VOCÊ — Índices e EXPLAIN.** Script de seed com 10 mil+ transações fictícias; meça o resumo com `EXPLAIN ANALYZE` antes e depois de um índice e registre num ADR. _Pronto:_ números antes/depois documentados.
 - [ ] **2.8 VOCÊ — Quitação e desfazer.** `settle_share` e `undo_last` com `AuditLog`. _Pronto:_ desfazer devolve o estado anterior em teste.
@@ -114,19 +115,19 @@ Cada item é um mini-projeto: deep links do Uber e do WhatsApp já preenchidos (
 
 A trilha avisa para marcar só o que rodou de verdade; esta tabela segue a mesma regra.
 
-| Item da trilha                | O Fluxo fecha?                   | Como, e o que mostrar                                                                                                |
+| Item da trilha                | O Fluxo fecha?                    | Como, e o que mostrar                                                                                                |
 | ----------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Um projeto com LLM            | **Sim, por inteiro**              | Fases 1 e 2: loop de tool use, confirmação determinística, vídeo do comando de texto funcionando.                                 |
+| Um projeto com LLM            | **Sim, por inteiro**              | Fases 1 e 2: loop de tool use, confirmação determinística, vídeo do comando de texto funcionando.                    |
 | Pipeline no GitHub Actions    | **Sim**                           | Passo 0.7 (lint, typecheck, teste, build) + 3.1 (imagem Docker e `docker compose up`).                               |
 | Segurança básica de aplicação | **Sim**                           | Passos 0.6 e 3.4: JWT, CORS, rate limit, validação com zod, segredos, checklist OWASP em ADR.                        |
 | Git além do commit            | **Sim, se praticar**              | Um PR por fase; marque só depois de fazer um rebase e resolver um conflito de verdade.                               |
 | SQL com índices e EXPLAIN     | **Parcial**                       | Passo 2.7 gera a evidência, mas o item pede o Grafolão. Marque só se aceitar trocar o projeto do exemplo.            |
 | Deploy real na AWS            | **Parcial**                       | Passo 3.3 prova a mesma habilidade; o item cita Grafolão ou Roxyall. Sem S3 por obrigação: só se houver motivo real. |
-| Angular mais a fundo          | Não (fica para um projeto futuro) | O dashboard do Fluxo é em React.                                                                                    |
-| Quatro repositórios fixados   | **Parcial**                       | O Fluxo vira um dos quatro, com README e capturas de dados fictícios.                                               |
+| Angular mais a fundo          | Não (fica para um projeto futuro) | O dashboard do Fluxo é em React.                                                                                     |
+| Quatro repositórios fixados   | **Parcial**                       | O Fluxo vira um dos quatro, com README e capturas de dados fictícios.                                                |
 | Perfil da Gupy completo       | **Parcial, depois**               | Depois que existir: tool use com a API do Claude, Fastify, Prisma, Docker, CI/CD, Vitest.                            |
 | Testes no Grafolão            | **Não como escrito**              | Prova Vitest, mas o item é do Grafolão (com Playwright). Marque só quando fizer lá.                                  |
-| API em Java com Spring Boot   | Não                               | Fora do escopo do Fluxo.                                                                                            |
+| API em Java com Spring Boot   | Não                               | Fora do escopo do Fluxo.                                                                                             |
 | Lógica toda semana            | Não                               | Hábito separado.                                                                                                     |
 | Inglês sobre o Grafolão       | Não                               | O item é o pitch falado do Grafolão.                                                                                 |
 | AWS Cloud Practitioner        | Não                               | Só depois do deploy estar no ar.                                                                                     |
