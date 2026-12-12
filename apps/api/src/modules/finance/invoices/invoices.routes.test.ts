@@ -63,6 +63,25 @@ describe('faturas, quitação e ajuste de parcela', () => {
     expect(onlyAna.people).toHaveLength(2)
   })
 
+  it('a lista soma o mesmo que o detalhe, ignorando gastos removidos', async () => {
+    const ana = await ctx.me.person('Ana')
+    const split = { mode: 'equal', personIds: [ana, (await ctx.me.expense()).shares[0]!.personId] }
+    const expense = await ctx.me.expense({ totalCents: 999, installmentCount: 3, split })
+    await ctx.me.settle(expense.installments[0]!.shares[0]!.id, 50)
+    await ctx.me.settle(expense.installments[0]!.shares[0]!.id, 25)
+    const removed = await ctx.me.expense({ installmentCount: 6 })
+    await ctx.me.call('DELETE', `/api/expenses/${removed.id}`)
+
+    const list = await invoices()
+    expect(list).toHaveLength(3)
+    for (const item of list) {
+      const { people, items, ...summary } = await detail(item.id)
+      expect(people.length).toBeGreaterThan(0)
+      expect(items.length).toBeGreaterThan(0)
+      expect(item).toEqual(summary)
+    }
+  })
+
   it('filtra por cartão', async () => {
     const other = await ctx.me.card('Outro', 20, 27)
     await ctx.me.expense()
@@ -94,10 +113,15 @@ describe('faturas, quitação e ajuste de parcela', () => {
     const url = `/api/installments/${installment!.id}`
     const moved = await ctx.me.call('PATCH', url, { dueDate: '2027-03-10' })
     expect(moved.status).toBe(200)
-    expect(moved.body).toMatchObject({ dueDate: '2027-03-10', amountCents: 1000 })
+    expect(moved.body).toMatchObject({ dueDate: '2027-03-10', amountCents: 1000, changed: true })
     expect((await invoices()).map((i) => [i.dueDate, i.closingDate])).toEqual([
       ['2027-03-10', '2027-03-03'],
     ])
+
+    // Mesma fatura: nada muda nem entra no histórico, e a resposta avisa.
+    const same = await ctx.me.call('PATCH', url, { dueDate: '2027-03-10' })
+    expect(same.body).toMatchObject({ dueDate: '2027-03-10', changed: false })
+    expect(await ctx.app.prisma.auditLog.count({ where: { entityType: 'Installment' } })).toBe(1)
 
     const invalid = await ctx.me.call('PATCH', url, { dueDate: '2027-03-11' })
     expect([invalid.status, invalid.code]).toEqual([400, 'INVALID_DUE_DATE'])

@@ -49,6 +49,7 @@ export const installmentResponse = z.object({
   amountCents: z.number().int(),
   dueDate: z.iso.date(),
   invoiceId: z.string().nullable(),
+  changed: z.boolean(), // false: já estava nessa fatura, nada foi gravado (nada a desfazer)
 })
 export type InstallmentResponse = z.infer<typeof installmentResponse>
 

@@ -33,11 +33,15 @@ const include = {
 const paidOf = (settlements: { amountCents: number }[]) =>
   settlements.reduce((total, s) => total + s.amountCents, 0)
 
+const listOrder = [
+  { dueDate: 'desc' },
+  { card: { name: 'asc' } },
+] satisfies Prisma.InvoiceOrderByWithRelationInput[]
+
 const findInvoices = (prisma: PrismaClient, userId: string, where: object) =>
   prisma.invoice.findMany({
     // Fatura sem nenhum gasto vivo (tudo removido ou movido) não aparece.
     where: { ...where, userId, installments: { some: live } },
-    orderBy: [{ dueDate: 'desc' }, { card: { name: 'asc' } }],
     include,
   })
 
@@ -99,9 +103,60 @@ function toInvoice(row: InvoiceRow, personId?: string) {
   }
 }
 
+// A lista só precisa dos totais: a soma é feita no banco, sem carregar parcelas nem partes
+// (com dezenas de milhares delas o Postgres recusa a consulta, P2029).
 export async function listInvoices(prisma: PrismaClient, userId: string, cardId?: string) {
-  const rows = await findInvoices(prisma, userId, cardId ? { cardId } : {})
-  return rows.map((row) => toInvoice(row))
+  const invoices = await prisma.invoice.findMany({
+    where: { userId, ...(cardId && { cardId }), installments: { some: live } },
+    orderBy: listOrder,
+    select: {
+      id: true,
+      cardId: true,
+      closingDate: true,
+      dueDate: true,
+      card: { select: { name: true } },
+    },
+  })
+  // Uma linha por (fatura, pessoa). As quitações são somadas antes, para não repetir a parte.
+  const rows = await prisma.$queryRaw<
+    { invoiceId: string; personId: string; amountCents: bigint; paidCents: bigint }[]
+  >`
+    SELECT i."invoiceId", s."personId",
+      SUM(s."amountCents") AS "amountCents",
+      COALESCE(SUM(p.paid), 0)::bigint AS "paidCents"
+    FROM "Transaction" t
+    JOIN "Installment" i ON i."transactionId" = t.id
+    JOIN "Share" s ON s."installmentId" = i.id
+    LEFT JOIN (
+      SELECT "shareId", SUM("amountCents") AS paid FROM "Settlement" GROUP BY "shareId"
+    ) p ON p."shareId" = s.id
+    WHERE t."userId" = ${userId} AND t."deletedAt" IS NULL AND i."invoiceId" IS NOT NULL
+    GROUP BY i."invoiceId", s."personId"`
+
+  const byInvoice = new Map<string, typeof rows>()
+  for (const row of rows) {
+    const group = byInvoice.get(row.invoiceId)
+    if (group) group.push(row)
+    else byInvoice.set(row.invoiceId, [row])
+  }
+  return invoices.map(({ card, closingDate, dueDate, ...invoice }) => {
+    const { totalCents, paidCents, missingCents } = summarize(
+      (byInvoice.get(invoice.id) ?? []).map((row) => ({
+        personId: row.personId,
+        amountCents: Number(row.amountCents),
+        paidCents: Number(row.paidCents),
+      })),
+    )
+    return {
+      ...invoice,
+      cardName: card.name,
+      closingDate: toDateText(closingDate),
+      dueDate: toDateText(dueDate),
+      totalCents,
+      paidCents,
+      missingCents,
+    }
+  })
 }
 
 export async function getInvoice(
@@ -150,7 +205,7 @@ export function moveInstallment(prisma: PrismaClient, userId: string, id: string
     if (!installment) throw notFound('Parcela não encontrada.')
     const { transaction, ...current } = installment
     const invoice = await targetInvoice(tx, userId, transaction.card!, dueDate)
-    if (invoice.id === current.invoiceId) return current
+    if (invoice.id === current.invoiceId) return { ...current, changed: false }
 
     await audit(tx, userId, {
       entityType: 'Installment',
@@ -158,10 +213,11 @@ export function moveInstallment(prisma: PrismaClient, userId: string, id: string
       action: 'update',
       payload: { invoiceId: current.invoiceId, dueDate: toDateText(current.dueDate) },
     })
-    return tx.installment.update({
+    const moved = await tx.installment.update({
       where: { id },
       data: { invoiceId: invoice.id, dueDate: invoice.dueDate },
     })
+    return { ...moved, changed: true }
   })
 }
 
