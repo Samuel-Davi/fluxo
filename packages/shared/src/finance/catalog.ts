@@ -34,7 +34,7 @@ export type SpendingResponse = z.infer<typeof spendingResponse>
 export const undoResponse = z.object({
   undone: z.boolean(),
   action: z.enum(['create', 'update', 'delete']),
-  entityType: z.enum(['Transaction', 'Installment', 'Settlement']),
+  entityType: z.enum(['Transaction', 'Installment', 'Settlement', 'RecurringRule']),
   entityId: z.string(),
 })
 export type UndoResponse = z.infer<typeof undoResponse>

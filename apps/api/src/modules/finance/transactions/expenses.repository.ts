@@ -37,7 +37,7 @@ const detailInclude = {
 
 const expenseNotFound = () => notFound('Gasto não encontrado.')
 
-const personIdsOf = (split: SplitInput): string[] => {
+export const personIdsOf = (split: SplitInput): string[] => {
   switch (split.mode) {
     case 'equal':
       return split.personIds
@@ -77,9 +77,51 @@ export function listExpenses(prisma: PrismaClient, userId: string, query: ListEx
   })
 }
 
+type NewExpense = {
+  card: { id: string; closingDay: number; dueDay: number }
+  purchaseDate: string
+  totals: Map<string, number>
+  description: string
+  merchant?: string | undefined
+  note?: string | undefined
+  categoryId?: string | undefined
+  totalCents: number
+  installmentCount: number
+  recurringRuleId?: string // lançado por um gasto constante
+}
+
+/** Grava o gasto e as parcelas. Quem chama já conferiu cartão, categoria e pessoas. */
+export async function insertExpense(tx: Tx, userId: string, expense: NewExpense) {
+  const { card, purchaseDate, totals, totalCents, installmentCount, recurringRuleId } = expense
+  const { id } = await tx.transaction.create({
+    data: {
+      userId,
+      kind: 'CARD_EXPENSE',
+      cardId: card.id,
+      categoryId: expense.categoryId ?? null,
+      description: expense.description,
+      merchant: expense.merchant ?? null,
+      note: expense.note || null,
+      totalCents,
+      installmentCount,
+      purchaseDate: toDate(purchaseDate),
+      ...(recurringRuleId && { recurringRuleId, source: 'RECURRING' as const }),
+    },
+  })
+  await createInstallments(tx, userId, {
+    transactionId: id,
+    card,
+    purchaseDate,
+    totalCents,
+    installmentCount,
+    totals,
+  })
+  return id
+}
+
 export function createExpense(prisma: PrismaClient, userId: string, input: CreateExpenseInput) {
   return inUserTransaction(prisma, userId, async (tx) => {
-    const { cardId, split, totalCents, installmentCount, categoryId } = input
+    const { cardId, split, totalCents, categoryId } = input
     const card = await ownedCard(tx, userId, cardId)
     await assertCategory(tx, userId, categoryId, 'EXPENSE')
     if (split) await assertPeople(tx, userId, personIdsOf(split))
@@ -88,29 +130,7 @@ export function createExpense(prisma: PrismaClient, userId: string, input: Creat
       split ?? { mode: 'equal', personIds: [await selfPersonId(tx, userId)] },
     )
     const purchaseDate = input.purchaseDate ?? (await today(tx, userId))
-
-    const { id } = await tx.transaction.create({
-      data: {
-        userId,
-        kind: 'CARD_EXPENSE',
-        cardId,
-        categoryId: categoryId ?? null,
-        description: input.description,
-        merchant: input.merchant ?? null,
-        note: input.note || null,
-        totalCents,
-        installmentCount,
-        purchaseDate: toDate(purchaseDate),
-      },
-    })
-    await createInstallments(tx, userId, {
-      transactionId: id,
-      card,
-      purchaseDate,
-      totalCents,
-      installmentCount,
-      totals,
-    })
+    const id = await insertExpense(tx, userId, { ...input, card, purchaseDate, totals })
     await audit(tx, userId, { entityType: 'Transaction', entityId: id, action: 'create' })
     return findExpense(tx, userId, id)
   })

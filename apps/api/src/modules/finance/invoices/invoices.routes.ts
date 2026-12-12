@@ -11,12 +11,14 @@ import {
 } from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { launchOnRead } from '../recurring/launch.hook.js'
 import { toDateText } from '../write.js'
 import { getInvoice, listInvoices, moveInstallment, settleShare } from './invoices.repository.js'
 
 // Faturas, ajuste de parcela e quitação. As respostas são filtradas pelos schemas.
 export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
   app.addHook('preHandler', app.authenticate)
+  app.addHook('preHandler', launchOnRead(app))
   const tags = ['invoices']
 
   app.get(

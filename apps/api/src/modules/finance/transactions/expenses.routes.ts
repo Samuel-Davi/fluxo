@@ -8,6 +8,7 @@ import {
 } from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { launchOnRead } from '../recurring/launch.hook.js'
 import { toDateText } from '../write.js'
 import {
   createExpense,
@@ -61,6 +62,7 @@ const toDetail = (row: ExpenseRow) => ({
 
 export const expensesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
   app.addHook('preHandler', app.authenticate)
+  app.addHook('preHandler', launchOnRead(app))
   const tags = ['expenses']
 
   app.get(

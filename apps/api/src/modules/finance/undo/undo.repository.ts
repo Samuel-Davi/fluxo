@@ -5,13 +5,20 @@ import { audit, inUserTransaction, toDate, type AuditEntry, type Tx } from '../w
 
 type Undoable = {
   action: 'create' | 'update' | 'delete'
-  entityType: 'Transaction' | 'Installment' | 'Settlement'
+  entityType: 'Transaction' | 'Installment' | 'Settlement' | 'RecurringRule'
   entityId: string
 }
 
 async function revert(tx: Tx, { action, entityType, entityId }: Undoable, payload: unknown) {
   // Quitação só nasce; parcela só é ajustada; gasto e entrada são criados, alterados ou removidos.
-  if (entityType === 'Settlement') {
+  if (entityType === 'RecurringRule') {
+    // Só a criação é auditada: sai a regra junto com tudo o que ela lançou.
+    await tx.transaction.updateMany({
+      where: { recurringRuleId: entityId, deletedAt: null },
+      data: { deletedAt: new Date() },
+    })
+    await tx.recurringRule.update({ where: { id: entityId }, data: { active: false } })
+  } else if (entityType === 'Settlement') {
     await tx.settlement.delete({ where: { id: entityId } })
   } else if (entityType === 'Installment') {
     const before = payload as { invoiceId: string | null; dueDate: string }
@@ -37,7 +44,7 @@ export function undoLast(prisma: PrismaClient, userId: string) {
         userId,
         undoneAt: null,
         action: { in: ['create', 'update', 'delete'] },
-        entityType: { in: ['Transaction', 'Installment', 'Settlement'] },
+        entityType: { in: ['Transaction', 'Installment', 'Settlement', 'RecurringRule'] },
       },
       orderBy: { createdAt: 'desc' },
     })

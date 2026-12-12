@@ -8,6 +8,7 @@ import type {
   InvoiceResponse,
   OverviewResponse,
   PersonResponse,
+  RecurringResponse,
 } from '@fluxo/shared'
 
 // Pelo JSON as datas chegam como texto.
@@ -24,3 +25,4 @@ export type Income = Json<IncomeResponse>
 export type Invoice = InvoiceResponse
 export type InvoiceDetail = InvoiceDetailResponse
 export type Overview = OverviewResponse
+export type RecurringRule = RecurringResponse

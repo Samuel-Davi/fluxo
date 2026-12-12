@@ -1,0 +1,1 @@
+ALTER TABLE "RecurringRule" ADD COLUMN "nextDate" DATE NOT NULL;
