@@ -3,6 +3,14 @@ import { centsToInput } from '../lib/money.js'
 import type { ExpenseDetail, Person } from '../lib/types.js'
 import type { SplitMode } from './split.js'
 
+const MODES: [SplitMode, string][] = [
+  ['self', 'Só eu'],
+  ['equal', 'Partes iguais'],
+  ['amounts', 'Valor por pessoa'],
+  ['percent', 'Percentual'],
+  ['rest', 'Resto para mim'],
+]
+
 type Props = {
   people: Person[]
   mode: SplitMode
@@ -18,16 +26,20 @@ export function SplitFields({ people, mode, onModeChange, shares }: Props) {
 
   return (
     <>
-      <label>
-        Divisão
-        <select value={mode} onChange={(event) => onModeChange(event.target.value as SplitMode)}>
-          <option value="self">Só eu</option>
-          <option value="equal">Partes iguais</option>
-          <option value="amounts">Valor por pessoa</option>
-          <option value="percent">Percentual</option>
-          <option value="rest">Resto para mim</option>
-        </select>
-      </label>
+      <fieldset className="chips">
+        <legend>Divisão</legend>
+        {MODES.map(([value, label]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="splitMode"
+              checked={mode === value}
+              onChange={() => onModeChange(value)}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+      </fieldset>
       {mode === 'equal' && (
         <fieldset>
           <legend>Quem divide</legend>

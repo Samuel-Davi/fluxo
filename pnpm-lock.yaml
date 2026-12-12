@@ -266,6 +266,9 @@ importers:
       '@fluxo/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@fontsource-variable/manrope':
+        specifier: ^5.3.2
+        version: 5.3.2
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1093,6 +1096,9 @@ packages:
 
   '@fastify/swagger@9.9.2':
     resolution: {integrity: sha512-ayxItVgf/1axBvw33lqsA5ns02YMpT1r59G/HCJraRNWWBzvLgN+oiCBPhuzTiN67TvctlCYkG0+40WLKYuusQ==}
+
+  '@fontsource-variable/manrope@5.3.2':
+    resolution: {integrity: sha512-j5bkPIJfdCdwLbeqxTn+/eCWEA5MYDC47nQTQI55OaXT6JfjjeHZpSkFpVsEVHaZC9DU63RITWnw0UDoro6raw==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -4961,6 +4967,8 @@ snapshots:
       yaml: 2.9.1
     transitivePeerDependencies:
       - supports-color
+
+  '@fontsource-variable/manrope@5.3.2': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

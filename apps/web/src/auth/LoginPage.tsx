@@ -25,22 +25,29 @@ export function LoginPage() {
   }
 
   return (
-    <main>
-      <h1>Entrar</h1>
-      <form onSubmit={(event) => void submit(event)}>
-        <label>
-          E-mail
-          <input name="email" type="email" autoComplete="username" required />
-        </label>
-        <label>
-          Senha
-          <input name="password" type="password" autoComplete="current-password" required />
-        </label>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={sending}>
-          Entrar
-        </button>
-      </form>
-    </main>
+    <>
+      <header className="appbar">
+        <div>
+          <p className="brand">Fluxo</p>
+        </div>
+      </header>
+      <main className="app">
+        <form className="card screen-in" onSubmit={(event) => void submit(event)}>
+          <h1>Entrar</h1>
+          <label>
+            E-mail
+            <input name="email" type="email" autoComplete="username" required />
+          </label>
+          <label>
+            Senha
+            <input name="password" type="password" autoComplete="current-password" required />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button type="submit" disabled={sending}>
+            Entrar
+          </button>
+        </form>
+      </main>
+    </>
   )
 }

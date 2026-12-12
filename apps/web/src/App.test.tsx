@@ -26,7 +26,7 @@ describe('App', () => {
   it('com sessão válida, abre a tela inicial', async () => {
     fakeApi((path) => (path === '/api/auth/refresh' ? session() : { status: 200, body: [] }))
     open()
-    expect(await screen.findByRole('heading', { name: 'Fluxo' })).toBeDefined()
+    expect(await screen.findByRole('heading', { name: /Fluxo/ })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Sair' })).toBeDefined()
   })
 

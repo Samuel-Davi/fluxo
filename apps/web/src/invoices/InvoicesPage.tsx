@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { formatDate, todayLocal } from '../lib/date.js'
-import { formatCents } from '../lib/money.js'
+import { formatDate } from '../lib/date.js'
 import type { Invoice, InvoiceDetail, Person } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
+import { useMoney } from '../ui/hideValues.js'
 import { Status } from '../ui/Status.js'
 import { useUndo } from '../ui/useUndo.js'
+import { currentInvoice } from './current.js'
 import { InvoiceItem } from './InvoiceItem.js'
 
 export function InvoicesPage() {
@@ -14,10 +15,9 @@ export function InvoicesPage() {
   const [invoiceId, setInvoiceId] = useState('')
   const [personId, setPersonId] = useState('')
 
-  // A API manda o vencimento mais recente primeiro. Sem escolha, abre a próxima a vencer.
+  // Sem escolha, abre a mesma fatura que o Início destaca.
   const ofCard = (invoices.data ?? []).filter((invoice) => !cardId || invoice.cardId === cardId)
-  const upcoming = ofCard.filter((invoice) => invoice.dueDate >= todayLocal()).at(-1)
-  const selected = ofCard.find((invoice) => invoice.id === invoiceId) ?? upcoming ?? ofCard[0]
+  const selected = ofCard.find((invoice) => invoice.id === invoiceId) ?? currentInvoice(ofCard)
   const detail = useFetch<InvoiceDetail>(
     selected ? `/api/invoices/${selected.id}${personId ? `?personId=${personId}` : ''}` : null,
   )
@@ -27,6 +27,7 @@ export function InvoicesPage() {
     detail.reload()
   }
   const undo = useUndo(reload)
+  const money = useMoney()
 
   if (!invoices.data || !people.data) {
     return (
@@ -44,11 +45,10 @@ export function InvoicesPage() {
 
   return (
     <>
-      <h2>Faturas</h2>
       {invoices.data.length === 0 ? (
-        <p>Nenhuma fatura ainda.</p>
+        <p className="empty">Nenhuma fatura ainda.</p>
       ) : (
-        <div className="filters">
+        <div className="card filters">
           <label>
             Cartão
             <select value={cardId} onChange={(event) => setCardId(event.target.value)}>
@@ -87,34 +87,37 @@ export function InvoicesPage() {
       {selected && !detail.data && <Status error={detail.error} onRetry={detail.reload} />}
       {detail.data && (
         <>
-          <p>
+          <p className="muted">
             Fecha {formatDate(detail.data.closingDate)} · vence {formatDate(detail.data.dueDate)}
           </p>
           <div className="totals" role="group" aria-label="Resumo">
             <span>
-              Total <strong>{formatCents(detail.data.totalCents)}</strong>
+              Total <strong>{money(detail.data.totalCents)}</strong>
             </span>
             <span>
-              Pago <strong>{formatCents(detail.data.paidCents)}</strong>
+              Pago <strong>{money(detail.data.paidCents)}</strong>
             </span>
             <span>
-              Falta <strong>{formatCents(detail.data.missingCents)}</strong>
+              Falta <strong>{money(detail.data.missingCents)}</strong>
             </span>
           </div>
           {!personId && detail.data.people.length > 1 && (
             <dl className="card">
               {detail.data.people.map((person) => (
-                <div key={person.personId} className="row">
+                <div key={person.personId} className="person">
+                  <span className="avatar" aria-hidden="true">
+                    {person.personName.charAt(0)}
+                  </span>
                   <dt>{person.personName}</dt>
                   <dd>
-                    {formatCents(person.totalCents)} · falta {formatCents(person.missingCents)}
+                    {money(person.totalCents)} · falta {money(person.missingCents)}
                   </dd>
                 </div>
               ))}
             </dl>
           )}
           {detail.data.items.length === 0 && <p>Nenhum item nesta fatura.</p>}
-          <ul>
+          <ul className="list">
             {detail.data.items.map((item) => (
               <InvoiceItem
                 key={item.installmentId}

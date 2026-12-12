@@ -3,10 +3,12 @@ import { Navigate, Route, Routes } from 'react-router'
 import { AuthProvider } from './auth/AuthProvider.js'
 import { LoginPage } from './auth/LoginPage.js'
 import { RequireAuth } from './auth/RequireAuth.js'
-import { HomePage } from './HomePage.js'
+import { Layout } from './Layout.js'
+import { HideValuesProvider } from './ui/HideValuesProvider.js'
 
-const ExpensesSection = lazy(() =>
-  import('./expenses/ExpensesSection.js').then((m) => ({ default: m.ExpensesSection })),
+const StartPage = lazy(() => import('./home/StartPage.js').then((m) => ({ default: m.StartPage })))
+const NewExpensePage = lazy(() =>
+  import('./expenses/NewExpensePage.js').then((m) => ({ default: m.NewExpensePage })),
 )
 const InvoicesPage = lazy(() =>
   import('./invoices/InvoicesPage.js').then((m) => ({ default: m.InvoicesPage })),
@@ -18,17 +20,20 @@ const IncomesPage = lazy(() =>
 export function App() {
   return (
     <AuthProvider>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route element={<RequireAuth />}>
-          <Route element={<HomePage />}>
-            <Route path="/" element={<ExpensesSection />} />
-            <Route path="/faturas" element={<InvoicesPage />} />
-            <Route path="/entradas" element={<IncomesPage />} />
+      <HideValuesProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route element={<RequireAuth />}>
+            <Route element={<Layout />}>
+              <Route path="/" element={<StartPage />} />
+              <Route path="/gasto" element={<NewExpensePage />} />
+              <Route path="/faturas" element={<InvoicesPage />} />
+              <Route path="/entradas" element={<IncomesPage />} />
+            </Route>
           </Route>
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </HideValuesProvider>
     </AuthProvider>
   )
 }

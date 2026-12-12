@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext.js'
 import { send } from '../lib/api.js'
 import { todayLocal } from '../lib/date.js'
@@ -19,6 +19,8 @@ type Props = {
 export function ExpenseForm({ cards, people, expense, onSaved, onCancel }: Props) {
   const { api } = useAuth()
   const { sending, error, run } = useSubmit()
+  const count = useRef<HTMLInputElement>(null)
+  const countId = useId()
   const self = people.find((person) => person.isSelf)
   const onlySelf = !expense || expense.shares.every((share) => share.personId === self?.id)
   const [mode, setMode] = useState<SplitMode>(onlySelf ? 'self' : 'amounts')
@@ -55,6 +57,21 @@ export function ExpenseForm({ cards, people, expense, onSaved, onCancel }: Props
 
   return (
     <form onSubmit={submit}>
+      <label className="amount">
+        Valor (R$)
+        <input
+          name="amount"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0,00"
+          defaultValue={expense && centsToInput(expense.totalCents)}
+          required
+        />
+      </label>
+      <label>
+        Descrição
+        <input name="description" maxLength={120} defaultValue={expense?.description} required />
+      </label>
       <label>
         Cartão
         <select name="cardId" defaultValue={expense?.cardId} required>
@@ -66,20 +83,6 @@ export function ExpenseForm({ cards, people, expense, onSaved, onCancel }: Props
         </select>
       </label>
       <label>
-        Descrição
-        <input name="description" maxLength={120} defaultValue={expense?.description} required />
-      </label>
-      <label>
-        Valor (R$)
-        <input
-          name="amount"
-          inputMode="decimal"
-          autoComplete="off"
-          defaultValue={expense && centsToInput(expense.totalCents)}
-          required
-        />
-      </label>
-      <label>
         Data
         <input
           name="purchaseDate"
@@ -88,9 +91,14 @@ export function ExpenseForm({ cards, people, expense, onSaved, onCancel }: Props
           required
         />
       </label>
-      <label>
-        Parcelas
+      <div className="stepper">
+        <label htmlFor={countId}>Parcelas</label>
+        <button type="button" aria-label="Menos parcelas" onClick={() => count.current?.stepDown()}>
+          −
+        </button>
         <input
+          ref={count}
+          id={countId}
           name="installmentCount"
           type="number"
           inputMode="numeric"
@@ -99,7 +107,10 @@ export function ExpenseForm({ cards, people, expense, onSaved, onCancel }: Props
           defaultValue={expense?.installmentCount ?? 1}
           required
         />
-      </label>
+        <button type="button" aria-label="Mais parcelas" onClick={() => count.current?.stepUp()}>
+          +
+        </button>
+      </div>
       <SplitFields people={sharers} mode={mode} onModeChange={setMode} shares={expense?.shares} />
       {error && <p role="alert">{error}</p>}
       <button type="submit" disabled={sending}>

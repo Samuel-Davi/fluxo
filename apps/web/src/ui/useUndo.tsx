@@ -5,10 +5,13 @@ import { useSubmit } from '../lib/useSubmit.js'
 
 // Aviso depois de cada escrita, com o botão de desfazer. Depois de desfazer o botão some,
 // para um segundo toque não reverter a ação anterior.
-export function useUndo(onUndone: () => void) {
+// `initial`: aviso de uma escrita feita na tela anterior.
+export function useUndo(onUndone: () => void, initial?: string) {
   const { api } = useAuth()
   const { sending, error, run } = useSubmit()
-  const [notice, setNotice] = useState<{ text: string; undoable: boolean } | null>(null)
+  const [notice, setNotice] = useState<{ text: string; undoable: boolean } | null>(
+    initial ? { text: initial, undoable: true } : null,
+  )
 
   const undo = () =>
     run(async () => {

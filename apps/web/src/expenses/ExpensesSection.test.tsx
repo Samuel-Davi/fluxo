@@ -31,6 +31,13 @@ async function fill(user: ReturnType<typeof userEvent.setup>, amount = '10,98') 
   await user.type(await screen.findByLabelText('Descrição'), 'Uber para casa')
   await user.type(screen.getByLabelText('Valor (R$)'), amount)
 }
+const splitBy = (user: ReturnType<typeof userEvent.setup>, label: string) =>
+  user.click(screen.getByRole('radio', { name: label }))
+const LABELS: Record<string, string> = {
+  amounts: 'Valor por pessoa',
+  percent: 'Percentual',
+  rest: 'Resto para mim',
+}
 const save = () => screen.getByRole('button', { name: 'Salvar' })
 
 afterEach(() => vi.unstubAllGlobals())
@@ -64,7 +71,7 @@ describe('gastos', () => {
 
   it('dois cliques rápidos em Salvar fazem um só POST, só "Eu" sem split', async () => {
     let finish = () => {}
-    const { writes } = openApp('/', {
+    const { writes } = openApp('/gasto', {
       'POST /api/expenses': () =>
         new Promise((done) => {
           finish = () => done({ status: 201, body: expense })
@@ -84,13 +91,61 @@ describe('gastos', () => {
     expect(writes[0]?.body).not.toHaveProperty('split')
   })
 
+  it('os botões de parcelas respeitam o mínimo de 1', async () => {
+    openApp('/gasto', {})
+    const user = userEvent.setup()
+    const count = await screen.findByLabelText<HTMLInputElement>('Parcelas')
+    await user.click(screen.getByRole('button', { name: 'Menos parcelas' }))
+    expect(count.value).toBe('1')
+    await user.click(screen.getByRole('button', { name: 'Mais parcelas' }))
+    expect(count.value).toBe('2')
+  })
+
+  it('o cadastro novo não oferece cartão nem pessoa arquivados', async () => {
+    const old = '2026-01-01T00:00:00.000Z'
+    openApp('/gasto', {
+      'GET /api/cards?includeArchived=true': {
+        status: 200,
+        body: [card, { ...card, id: 'c9', name: 'Antigo', archivedAt: old }],
+      },
+      'GET /api/people?includeArchived=true': {
+        status: 200,
+        body: [...people, { ...people[1], id: 'p3', name: 'Bia', archivedAt: old }],
+      },
+    })
+    const user = userEvent.setup()
+    await screen.findByLabelText('Cartão')
+    await splitBy(user, 'Partes iguais')
+    expect(screen.queryByRole('option', { name: 'Antigo' })).toBeNull()
+    expect(screen.queryByLabelText('Bia')).toBeNull()
+  })
+
+  it('salvar volta ao Início com Desfazer, que não reaparece depois', async () => {
+    openApp('/gasto', {
+      'POST /api/expenses': { status: 201, body: expense },
+      'GET /api/expenses': list,
+    })
+    const user = userEvent.setup()
+    await fill(user)
+    await user.click(save())
+
+    expect(await screen.findByText('Gasto salvo.')).toBeDefined()
+    expect(await screen.findByText('Mercado')).toBeDefined()
+    const tabs = within(screen.getByRole('navigation', { name: 'Principal' }))
+    await user.click(tabs.getByRole('link', { name: 'Faturas' }))
+    await screen.findByText('Nenhuma fatura ainda.')
+    await user.click(tabs.getByRole('link', { name: 'Início' }))
+    await screen.findByText('Mercado')
+    expect(screen.queryByText('Gasto salvo.')).toBeNull()
+  })
+
   it('parcelas e divisão igual vão no POST', async () => {
-    const { writes } = openApp('/', { 'POST /api/expenses': { status: 201, body: expense } })
+    const { writes } = openApp('/gasto', { 'POST /api/expenses': { status: 201, body: expense } })
     const user = userEvent.setup()
     await fill(user, '100')
     await user.clear(screen.getByLabelText('Parcelas'))
     await user.type(screen.getByLabelText('Parcelas'), '3')
-    await user.selectOptions(screen.getByLabelText('Divisão'), 'equal')
+    await splitBy(user, 'Partes iguais')
     await user.click(screen.getByLabelText('Ana'))
     await user.click(save())
 
@@ -130,10 +185,10 @@ describe('gastos', () => {
       { mode: 'rest', restPersonId: 'p1', entries: [{ personId: 'p2', amountCents: 400 }] },
     ],
   ])('divisão %s monta o split em centavos', async (mode, typed, split) => {
-    const { writes } = openApp('/', { 'POST /api/expenses': { status: 201, body: expense } })
+    const { writes } = openApp('/gasto', { 'POST /api/expenses': { status: 201, body: expense } })
     const user = userEvent.setup()
     await fill(user, '10')
-    await user.selectOptions(screen.getByLabelText('Divisão'), mode)
+    await splitBy(user, LABELS[mode]!)
     for (const [name, text] of Object.entries(typed)) {
       await user.type(screen.getByLabelText(new RegExp(`^${name} \\(`)), text)
     }
@@ -144,7 +199,7 @@ describe('gastos', () => {
   })
 
   it('erro da API mantém o que foi digitado e mostra a mensagem', async () => {
-    openApp('/', {
+    openApp('/gasto', {
       'POST /api/expenses': {
         status: 404,
         body: { error: { code: 'NOT_FOUND', message: 'Cartão não encontrado.' } },
@@ -160,7 +215,7 @@ describe('gastos', () => {
   })
 
   it('valor inválido não chama a API', async () => {
-    const { writes } = openApp('/', {})
+    const { writes } = openApp('/gasto', {})
     const user = userEvent.setup()
     await fill(user, 'abc')
     await user.click(save())
@@ -304,18 +359,16 @@ describe('gastos', () => {
     expect((await item.findByLabelText<HTMLSelectElement>('Cartão')).value).toBe('c9')
     expect(item.getByLabelText<HTMLInputElement>('Bia (R$)').value).toBe('50,00')
     expect(item.queryByLabelText('Caio (R$)')).toBeNull()
-    // O cadastro novo continua só com os ativos.
-    expect(screen.getAllByRole('option', { name: 'Antigo' })).toHaveLength(1)
   })
 
   it.each([
     ['amounts', { Eu: '10', Ana: '0' }, { entries: [{ personId: 'p1', amountCents: 1000 }] }],
     ['percent', { Eu: '100', Ana: '0,00' }, { entries: [{ personId: 'p1', basisPoints: 10000 }] }],
   ])('divisão %s: digitar 0 deixa a pessoa de fora', async (mode, typed, split) => {
-    const { writes } = openApp('/', { 'POST /api/expenses': { status: 201, body: expense } })
+    const { writes } = openApp('/gasto', { 'POST /api/expenses': { status: 201, body: expense } })
     const user = userEvent.setup()
     await fill(user, '10')
-    await user.selectOptions(screen.getByLabelText('Divisão'), mode)
+    await splitBy(user, LABELS[mode]!)
     for (const [name, text] of Object.entries(typed)) {
       await user.type(screen.getByLabelText(new RegExp(`^${name} \\(`)), text)
     }
