@@ -120,4 +120,4 @@ Outros comandos: `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` e `p
 3. Demonstração com um LLM, só com dados fictícios.
 4. Tarefas e projetos com percentual de progresso.
 
-A ordem completa está no [story map](docs/story-map.md).
+A ordem completa está no [story map](docs/story-map.md). Os critérios de cada passo estão no [roteiro](passo-a-passo.md).
