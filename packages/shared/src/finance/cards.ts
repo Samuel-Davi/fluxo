@@ -17,6 +17,14 @@ export const updateCardInput = z
   .refine(atLeastOneField, { message: 'Informe ao menos um campo.' })
 export type UpdateCardInput = z.infer<typeof updateCardInput>
 
+// Os cartões na ordem desejada. Os que ficarem de fora vêm depois; lista vazia desfaz a escolha.
+export const orderCardsInput = z.object({
+  cardIds: z
+    .array(z.uuid())
+    .max(100)
+    .refine((ids) => new Set(ids).size === ids.length, { message: 'Cartão repetido.' }),
+})
+
 export const cardResponse = z.object({
   id: z.string(),
   name: z.string(),

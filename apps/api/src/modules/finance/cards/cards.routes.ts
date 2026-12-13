@@ -1,7 +1,14 @@
-import { cardResponse, createCardInput, idParams, listQuery, updateCardInput } from '@fluxo/shared'
+import {
+  cardResponse,
+  createCardInput,
+  idParams,
+  listQuery,
+  orderCardsInput,
+  updateCardInput,
+} from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { archiveCard, createCard, listCards, updateCard } from './cards.repository.js'
+import { archiveCard, createCard, listCards, orderCards, updateCard } from './cards.repository.js'
 
 const toResponse = ({
   id,
@@ -49,6 +56,21 @@ export const cardsRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
     async (request, reply) => {
       const card = await createCard(app.prisma, request.user.id, request.body)
       return reply.status(201).send(toResponse(card))
+    },
+  )
+
+  app.put(
+    '/order',
+    {
+      schema: {
+        tags: ['cards'],
+        summary: 'Escolhe a ordem dos cartões no resumo; lista vazia volta à do vencimento',
+        body: orderCardsInput,
+      },
+    },
+    async (request, reply) => {
+      await orderCards(app.prisma, request.user.id, request.body.cardIds)
+      return reply.status(204).send()
     },
   )
 

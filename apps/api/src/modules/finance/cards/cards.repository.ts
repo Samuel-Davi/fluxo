@@ -57,3 +57,14 @@ export async function archiveCard(prisma: PrismaClient, userId: string, id: stri
   if (card.archivedAt) return card
   return prisma.card.update({ where: { id }, data: { archivedAt: new Date() } })
 }
+
+export function orderCards(prisma: PrismaClient, userId: string, cardIds: string[]) {
+  return inUserTransaction(prisma, userId, async (tx) => {
+    const found = await tx.card.count({ where: { userId, id: { in: cardIds } } })
+    if (found !== cardIds.length) throw notFound()
+    await tx.card.updateMany({ where: { userId }, data: { position: null } })
+    for (const [index, id] of cardIds.entries()) {
+      await tx.card.update({ where: { id }, data: { position: index + 1 } })
+    }
+  })
+}

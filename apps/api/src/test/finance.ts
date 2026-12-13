@@ -2,7 +2,7 @@ import type { buildApp } from '../app.js'
 import { authAs } from './auth.js'
 
 type App = Awaited<ReturnType<typeof buildApp>>
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type ShareBody = {
   id: string

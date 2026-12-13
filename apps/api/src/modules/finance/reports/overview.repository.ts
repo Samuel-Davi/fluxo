@@ -70,9 +70,21 @@ export async function overview(prisma: PrismaClient, userId: string) {
   for (const invoice of invoices) {
     byCard.set(invoice.cardId, [...(byCard.get(invoice.cardId) ?? []), invoice])
   }
+  const positions = new Map(
+    (await prisma.card.findMany({ where: { userId }, select: { id: true, position: true } })).map(
+      (card) => [card.id, card.position ?? Number.MAX_SAFE_INTEGER],
+    ),
+  )
+  const rank = (invoice: Invoice) => positions.get(invoice.cardId)!
   const cards = [...byCard.values()]
     .map((invoices) => currentOf(invoices, day))
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.cardName.localeCompare(b.cardName))
+    .sort(
+      (a, b) =>
+        // Primeiro a ordem que a pessoa escolheu; sem escolha, por vencimento.
+        rank(a) - rank(b) ||
+        a.dueDate.localeCompare(b.dueDate) ||
+        a.cardName.localeCompare(b.cardName),
+    )
     .map(({ id, ...invoice }) => ({ ...invoice, invoiceId: id })) // o schema corta o que sobra
   const month = day.slice(0, 7)
   return {

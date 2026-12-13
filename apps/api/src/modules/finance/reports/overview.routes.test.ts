@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { useFinanceApp } from '../../../test/app.js'
+import { financeUser } from '../../../test/finance.js'
 import { todayIn } from '../domain/calendar.js'
 
 type Totals = { totalCents: number; paidCents: number; missingCents: number }
@@ -35,6 +36,27 @@ describe('resumo geral', () => {
 
     await ctx.me.settle(first.installments[0]!.shares[0]!.id, 600)
     expect((await overview()).cards.map((c) => c.dueDate)).toEqual(['2099-03-27', '2099-04-10'])
+  })
+
+  it('a ordem escolhida vale antes do vencimento, e a lista vazia a desfaz', async () => {
+    const { cardId } = ctx.me
+    const other = await ctx.me.card('Outro', 20, 27)
+    const third = await ctx.me.card('Terceiro', 20, 28)
+    for (const id of [cardId, other, third]) {
+      await ctx.me.expense({ cardId: id, purchaseDate: '2099-03-01' })
+    }
+    const order = (cardIds: string[]) => ctx.me.call('PUT', '/api/cards/order', { cardIds })
+    const names = async () => (await overview()).cards.map((card) => card.cardName)
+
+    expect((await order([third, cardId])).status).toBe(204)
+    expect(await names()).toEqual(['Terceiro', 'Cartão Fictício', 'Outro'])
+    expect((await order([])).status).toBe(204)
+    expect(await names()).toEqual(['Cartão Fictício', 'Outro', 'Terceiro'])
+
+    expect((await order([other, other])).status).toBe(400)
+    const stranger = await financeUser(ctx.app, 'b@example.com')
+    expect((await order([other, stranger.cardId])).status).toBe(404)
+    expect(await names()).toEqual(['Cartão Fictício', 'Outro', 'Terceiro'])
   })
 
   it('quem te deve: uma dívida por pessoa e fatura, só dos outros', async () => {

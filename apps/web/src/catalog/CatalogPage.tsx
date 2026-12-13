@@ -113,7 +113,8 @@ function EntryForm(props: {
       </label>
       {card && (
         <p className="muted">
-          Mudar os dias vale para os próximos gastos. Faturas já criadas não mudam.
+          Mudar os dias atualiza as faturas que ainda não fecharam. As fechadas e as que você
+          ajustou não mudam.
         </p>
       )}
       {error && <p role="alert">{error}</p>}
