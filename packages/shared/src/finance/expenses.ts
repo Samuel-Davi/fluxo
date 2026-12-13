@@ -100,6 +100,7 @@ export type ExpenseDetailResponse = z.infer<typeof expenseDetailResponse>
 export const listExpensesQuery = periodQuery.extend({
   cardId: z.uuid().optional(),
   merchant: z.string().trim().min(1).max(60).optional(),
+  q: z.string().trim().min(1).max(60).optional(), // descrição, loja ou observação
   limit: limitField,
   offset: offsetField,
 })

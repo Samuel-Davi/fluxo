@@ -60,8 +60,23 @@ export type ExpenseRow = Awaited<ReturnType<typeof findExpense>>
 export const getExpense = (prisma: PrismaClient, userId: string, id: string) =>
   findExpense(prisma, userId, id)
 
-export function listExpenses(prisma: PrismaClient, userId: string, query: ListExpensesQuery) {
-  const { from, to, cardId, merchant, limit, offset } = query
+// Sem acento nem maiúscula, dos dois lados: "almoco" acha "Almoço". Feito com translate() para
+// não depender da extensão unaccent.
+const ACCENTED = 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ'
+const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '')
+
+async function searchIds(prisma: PrismaClient, userId: string, q: string) {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Transaction"
+    WHERE "userId" = ${userId} AND kind = 'CARD_EXPENSE' AND "deletedAt" IS NULL
+      AND position(${plain(q).toLowerCase()} IN lower(translate(
+        concat_ws(' ', description, merchant, note), ${ACCENTED}, ${plain(ACCENTED)}
+      ))) > 0`
+  return rows.map((row) => row.id)
+}
+
+export async function listExpenses(prisma: PrismaClient, userId: string, query: ListExpensesQuery) {
+  const { from, to, cardId, merchant, q, limit, offset } = query
   return prisma.transaction.findMany({
     where: {
       userId,
@@ -69,6 +84,7 @@ export function listExpenses(prisma: PrismaClient, userId: string, query: ListEx
       deletedAt: null,
       purchaseDate: definedOnly({ gte: from && toDate(from), lte: to && toDate(to) }),
       ...(cardId && { cardId }),
+      ...(q && { id: { in: await searchIds(prisma, userId, q) } }),
       ...(merchant && { merchant: { contains: merchant, mode: 'insensitive' } }),
     },
     // O id desempata: sem ordem fixa, um gasto poderia repetir ou sumir entre páginas.

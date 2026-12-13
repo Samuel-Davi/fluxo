@@ -705,6 +705,10 @@ section[aria-label='Cofrinho'] .actions {
   font-size: 0.8125rem;
 }
 
+.timeline[aria-busy='true'] {
+  opacity: 0.5;
+}
+
 /* ---------- escolha da fatura ---------- */
 
 .picker {

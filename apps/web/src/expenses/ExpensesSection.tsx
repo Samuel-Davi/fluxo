@@ -8,6 +8,7 @@ import { useMoney } from '../ui/hideValues.js'
 import { RemoveButton } from '../ui/RemoveButton.js'
 import { Status } from '../ui/Status.js'
 import { useUndo } from '../ui/useUndo.js'
+import { ExpenseFilters, expensesPath, isFiltering, NO_FILTERS } from './ExpenseFilters.js'
 import { ExpenseForm } from './ExpenseForm.js'
 import { RecurringList } from './RecurringList.js'
 
@@ -22,7 +23,8 @@ export function ExpensesSection({ written }: Props) {
   const money = useMoney()
   const cards = useFetch<Card[]>('/api/cards?includeArchived=true')
   const people = useFetch<Person[]>('/api/people?includeArchived=true')
-  const expenses = usePages<Expense>('/api/expenses')
+  const [filters, setFilters] = useState(NO_FILTERS)
+  const expenses = usePages<Expense>(expensesPath(filters))
   const rules = useFetch<RecurringRule[]>('/api/recurring')
   const [editing, setEditing] = useState<string | null>(null)
   const detail = useFetch<ExpenseDetail>(editing && `/api/expenses/${editing}`)
@@ -38,7 +40,8 @@ export function ExpensesSection({ written }: Props) {
     undo.written(text)
   }
 
-  if (!cards.data || !people.data || !expenses.data) {
+  // Com filtro, a falha aparece no lugar da lista: os campos precisam continuar na tela.
+  if (!cards.data || !people.data || (!expenses.data && !isFiltering(filters))) {
     return (
       <>
         {undo.banner}
@@ -58,7 +61,9 @@ export function ExpensesSection({ written }: Props) {
     <>
       {undo.banner}
       {rules.error && <Status error={rules.error} onRetry={rules.reload} />}
-      {rules.data && rules.data.length > 0 && (
+      <ExpenseFilters cards={cards.data} filters={filters} onChange={setFilters} />
+      {/* Filtrando, o resultado vem logo abaixo dos campos. */}
+      {!isFiltering(filters) && rules.data && rules.data.length > 0 && (
         <RecurringList
           rules={rules.data}
           cards={cards.data}
@@ -71,9 +76,13 @@ export function ExpensesSection({ written }: Props) {
           }}
         />
       )}
-      {expenses.data.length === 0 && <p className="empty">Nenhum gasto ainda.</p>}
-      <ul className="timeline">
-        {expenses.data.map((expense, index) => (
+      {expenses.data?.length === 0 && (
+        <p className="empty">
+          {isFiltering(filters) ? 'Nenhum gasto encontrado.' : 'Nenhum gasto ainda.'}
+        </p>
+      )}
+      <ul className="timeline" aria-busy={expenses.loading}>
+        {expenses.data?.map((expense, index) => (
           <li key={expense.id}>
             {/* O dia aparece no primeiro gasto dele; a data completa vai em cada item. */}
             <span className="day" aria-hidden="true">

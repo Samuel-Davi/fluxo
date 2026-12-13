@@ -83,6 +83,55 @@ describe('gastos', () => {
     expect(screen.queryByRole('button', { name: 'Ver mais' })).toBeNull()
   })
 
+  it('busca por texto e cartão em todos os gastos, com Ver mais, e limpa', async () => {
+    const found = (id: string) => ({ ...expense, id, description: `Feira ${id}` })
+    const { calls } = openApp('/gastos', {
+      'GET /api/expenses': list,
+      'GET /api/expenses?q=feira': { status: 200, body: [found('f1')] },
+      'GET /api/expenses?q=feira&cardId=c1': {
+        status: 200,
+        body: Array.from({ length: 50 }, (_, i) => found(`g${i}`)),
+      },
+      'GET /api/expenses?q=feira&cardId=c1&offset=50': { status: 200, body: [found('h1')] },
+    })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Buscar'), 'feira')
+    expect(await screen.findByText('Feira f1')).toBeDefined()
+    expect(screen.queryByText('Mercado')).toBeNull()
+    expect(calls.filter((path) => path.startsWith('/api/expenses?'))).toHaveLength(1)
+
+    await user.selectOptions(screen.getByLabelText('Cartão'), 'c1')
+    await user.click(await more())
+    expect(await screen.findByText('Feira h1')).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }))
+    expect(await screen.findByText('Mercado')).toBeDefined()
+    expect(screen.getByLabelText<HTMLInputElement>('Buscar').value).toBe('')
+  })
+
+  it('sem resultado ou com falha, os campos da busca continuam na tela', async () => {
+    let fail = false
+    openApp('/gastos', {
+      'GET /api/expenses': list,
+      'GET /api/expenses?from=2026-01-01': () =>
+        Promise.resolve(
+          fail
+            ? { status: 500, body: { error: { code: 'X', message: 'Erro interno.' } } }
+            : { status: 200, body: [] },
+        ),
+      'GET /api/expenses?from=2026-01-01&cardId=c1': { status: 200, body: [] },
+    })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('De'), '2026-01-01')
+    expect(await screen.findByText('Nenhum gasto encontrado.')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }))
+    await screen.findByText('Mercado')
+    fail = true
+    await user.type(screen.getByLabelText('De'), '2026-01-01')
+    expect(await screen.findByRole('button', { name: 'Tentar de novo' })).toBeDefined()
+    expect(screen.getByLabelText('Buscar')).toBeDefined()
+  })
+
   it('se o Ver mais falha, a lista continua na tela e dá para tentar de novo', async () => {
     let fail = true
     openApp('/gastos', {

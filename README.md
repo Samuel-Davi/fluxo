@@ -24,6 +24,7 @@ _Todos os dados das capturas são fictícios._
 - **Divisão** de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim".
 - **Gastos constantes**: lançados a cada mês no dia certo, com edição dos próximos e encerramento.
 - **Cofrinho da fatura**: quanto já está guardado, quanto falta, e o rendimento anotado no pagamento.
+- **Busca de gastos** por texto, cartão e período, sem ligar para acento.
 - **Quem te deve**, com quitação parcial e atalho que abre a fatura já filtrada.
 - **Alterar, remover e desfazer** a última ação, com registro de auditoria.
 - **Cartões e pessoas** cadastrados, editados e arquivados pela própria web.
