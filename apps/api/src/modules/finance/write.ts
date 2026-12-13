@@ -22,7 +22,14 @@ export function inUserTransaction<T>(
 }
 
 export type AuditEntry = {
-  entityType: 'Transaction' | 'Installment' | 'Settlement' | 'Category' | 'RecurringRule'
+  entityType:
+    | 'Transaction'
+    | 'Installment'
+    | 'Settlement'
+    | 'Category'
+    | 'RecurringRule'
+    | 'Invoice'
+    | 'FloatDeposit'
   entityId: string
   action: 'create' | 'update' | 'delete' | 'undo'
   payload?: Prisma.InputJsonValue

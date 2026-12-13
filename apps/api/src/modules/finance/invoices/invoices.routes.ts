@@ -1,5 +1,8 @@
 import {
+  createDepositInput,
   createSettlementInput,
+  depositResponse,
+  payInvoiceInput,
   idParams,
   installmentResponse,
   invoiceDetailQuery,
@@ -13,6 +16,7 @@ import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { launchOnRead } from '../recurring/launch.hook.js'
 import { toDateText } from '../write.js'
+import { addDeposit, payInvoice, removeDeposit } from './float.repository.js'
 import { getInvoice, listInvoices, moveInstallment, settleShare } from './invoices.repository.js'
 
 // Faturas, ajuste de parcela e quitação. As respostas são filtradas pelos schemas.
@@ -85,6 +89,46 @@ export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
       const row = await settleShare(app.prisma, request.user.id, request.params.id, request.body)
       return reply.status(201).send({ ...row, paidOn: toDateText(row.paidOn) })
     },
+  )
+
+  app.post(
+    '/invoices/:id/deposits',
+    {
+      schema: {
+        tags,
+        summary: 'Guarda dinheiro no cofrinho da fatura',
+        params: idParams,
+        body: createDepositInput,
+        response: { 201: depositResponse },
+      },
+    },
+    async (request, reply) => {
+      const { user, params, body } = request
+      return reply.status(201).send(await addDeposit(app.prisma, user.id, params.id, body))
+    },
+  )
+
+  app.delete(
+    '/deposits/:id',
+    { schema: { tags, summary: 'Remove um valor guardado', params: idParams } },
+    async (request, reply) => {
+      await removeDeposit(app.prisma, request.user.id, request.params.id)
+      return reply.status(204).send()
+    },
+  )
+
+  app.post(
+    '/invoices/:id/pay',
+    {
+      schema: {
+        tags,
+        summary: 'Marca a fatura como paga e quita a minha parte',
+        params: idParams,
+        body: payInvoiceInput,
+        response: { 200: invoiceDetailResponse },
+      },
+    },
+    (request) => payInvoice(app.prisma, request.user.id, request.params.id, request.body),
   )
 
   done()

@@ -2,6 +2,7 @@ import type { CreateSettlementInput } from '@fluxo/shared'
 import type { Prisma, PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
 import { closingDateFor } from '../domain/allocation.js'
+import { floatOf } from '../domain/float.js'
 import { summarize } from '../domain/summary.js'
 import { notFound, today } from '../refs.js'
 import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.js'
@@ -10,6 +11,7 @@ const live = { transaction: { deletedAt: null } } satisfies Prisma.InstallmentWh
 
 const include = {
   card: { select: { name: true } },
+  deposits: { orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] },
   installments: {
     where: live,
     orderBy: [
@@ -44,6 +46,27 @@ const findInvoices = (prisma: PrismaClient, userId: string, where: object) =>
     where: { ...where, userId, installments: { some: live } },
     include,
   })
+
+// O que a tela precisa saber do cofrinho; `totals` é sempre o da fatura inteira.
+function floatFieldsOf(
+  invoice: { paidAt: Date | null; yieldCents: number | null },
+  totals: { totalCents: number; paidCents: number },
+  depositedCents: number,
+) {
+  return {
+    ...floatOf({
+      totalCents: totals.totalCents,
+      settledCents: totals.paidCents,
+      depositedCents,
+      paid: invoice.paidAt !== null,
+    }),
+    paidOn: invoice.paidAt && toDateText(invoice.paidAt),
+    yieldCents: invoice.yieldCents,
+  }
+}
+
+const sumCents = (rows: { amountCents: number }[]) =>
+  rows.reduce((total, row) => total + row.amountCents, 0)
 
 type InvoiceRow = Awaited<ReturnType<typeof findInvoices>>[number]
 
@@ -100,6 +123,12 @@ function toInvoice(row: InvoiceRow, personId?: string) {
     missingCents,
     people,
     items: filtered,
+    ...floatFieldsOf(row, all, sumCents(row.deposits)),
+    deposits: row.deposits.map((d) => ({
+      id: d.id,
+      amountCents: d.amountCents,
+      date: toDateText(d.date),
+    })),
   }
 }
 
@@ -114,9 +143,20 @@ export async function listInvoices(prisma: PrismaClient, userId: string, cardId?
       cardId: true,
       closingDate: true,
       dueDate: true,
+      paidAt: true,
+      yieldCents: true,
       card: { select: { name: true } },
     },
   })
+  const deposited = new Map(
+    (
+      await prisma.floatDeposit.groupBy({
+        by: ['invoiceId'],
+        where: { invoice: { userId, ...(cardId && { cardId }) } },
+        _sum: { amountCents: true },
+      })
+    ).map((row) => [row.invoiceId, row._sum.amountCents!]),
+  )
   // Uma linha por (fatura, pessoa). As quitações são somadas antes, para não repetir a parte.
   const rows = await prisma.$queryRaw<
     { invoiceId: string; personId: string; amountCents: bigint; paidCents: bigint }[]
@@ -139,7 +179,7 @@ export async function listInvoices(prisma: PrismaClient, userId: string, cardId?
     if (group) group.push(row)
     else byInvoice.set(row.invoiceId, [row])
   }
-  return invoices.map(({ card, closingDate, dueDate, ...invoice }) => {
+  return invoices.map(({ card, closingDate, dueDate, paidAt, yieldCents, ...invoice }) => {
     const { totalCents, paidCents, missingCents } = summarize(
       (byInvoice.get(invoice.id) ?? []).map((row) => ({
         personId: row.personId,
@@ -155,6 +195,11 @@ export async function listInvoices(prisma: PrismaClient, userId: string, cardId?
       totalCents,
       paidCents,
       missingCents,
+      ...floatFieldsOf(
+        { paidAt, yieldCents },
+        { totalCents, paidCents },
+        deposited.get(invoice.id) ?? 0,
+      ),
     }
   })
 }

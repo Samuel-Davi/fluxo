@@ -86,10 +86,15 @@ export function CardDeck({ cards, selected, onSelect }: Props) {
                 <small>vence {formatDate(card.dueDate)}</small>
               </span>
               <span>
-                <small>Falta pagar</small>
+                <small>{card.paidOn ? 'Falta receber' : 'Falta pagar'}</small>
                 <strong className="amount-due">{money(card.missingCents)}</strong>
               </span>
               <PaidBar paidCents={card.paidCents} totalCents={card.totalCents} />
+              <small>
+                {card.paidOn
+                  ? `Paga em ${formatDate(card.paidOn)}`
+                  : `No cofrinho ${money(card.savedCents)} · falta guardar ${money(card.toSaveCents)}`}
+              </small>
             </Link>
           </li>
         ))}

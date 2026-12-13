@@ -10,7 +10,8 @@ type Invoice = Awaited<ReturnType<typeof listInvoices>>[number]
 // sem nenhuma por vencer, a mais recente. A lista vem do vencimento mais recente para o mais antigo.
 function currentOf(invoices: Invoice[], day: string): Invoice {
   const upcoming = invoices.filter((invoice) => invoice.dueDate >= day)
-  const owing = upcoming.filter((invoice) => invoice.missingCents > 0)
+  // Fatura já paga só espera o que os outros devem: a atual é a que ainda falta pagar.
+  const owing = upcoming.filter((invoice) => !invoice.paidOn && invoice.missingCents > 0)
   return owing.at(-1) ?? upcoming.at(-1) ?? invoices[0]!
 }
 
@@ -65,7 +66,8 @@ async function weeksOf(prisma: PrismaClient, userId: string, month: string) {
 export async function overview(prisma: PrismaClient, userId: string) {
   const day = await today(prisma, userId)
   const byCard = new Map<string, Invoice[]>()
-  for (const invoice of await listInvoices(prisma, userId)) {
+  const invoices = await listInvoices(prisma, userId)
+  for (const invoice of invoices) {
     byCard.set(invoice.cardId, [...(byCard.get(invoice.cardId) ?? []), invoice])
   }
   const cards = [...byCard.values()]
@@ -79,11 +81,13 @@ export async function overview(prisma: PrismaClient, userId: string) {
     paidCents: sum(cards, (c) => c.paidCents),
     missingCents: sum(cards, (c) => c.missingCents),
     cards,
-    owed: await owedIn(
-      prisma,
-      userId,
-      cards.map((c) => c.invoiceId),
-    ),
+    // Pagar o banco não perdoa ninguém: as faturas pagas continuam cobrando quem deve.
+    owed: await owedIn(prisma, userId, [
+      ...new Set([
+        ...cards.map((c) => c.invoiceId),
+        ...invoices.filter((i) => i.paidOn && i.missingCents > 0).map((i) => i.id),
+      ]),
+    ]),
     weeks: await weeksOf(prisma, userId, month),
   }
 }

@@ -173,11 +173,25 @@ model Invoice {
   dueDate     DateTime      @db.Date
   status      InvoiceStatus @default(OPEN)
   paidAt      DateTime?     @db.Timestamptz(3)
+  yieldCents  Int? // quanto o cofrinho rendeu, anotado no pagamento
 
   installments Installment[]
+  deposits     FloatDeposit[]
 
   @@unique([cardId, dueDate])
   @@index([userId, dueDate])
+}
+
+// Dinheiro meu guardado (no cofrinho) para pagar uma fatura.
+model FloatDeposit {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amountCents Int
+  date        DateTime @db.Date
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([invoiceId])
 }
 
 // Parcela. Gasto à vista, entrada e gasto fora do cartão têm 1 parcela (1/1).

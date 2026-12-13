@@ -7,6 +7,7 @@ import { useMoney } from '../ui/hideValues.js'
 import { Status } from '../ui/Status.js'
 import { useUndo } from '../ui/useUndo.js'
 import { currentInvoice } from './current.js'
+import { FloatPanel } from './FloatPanel.js'
 import { InvoiceItem } from './InvoiceItem.js'
 
 export function InvoicesPage() {
@@ -105,6 +106,16 @@ export function InvoicesPage() {
                 Falta <strong>{money(detail.data.missingCents)}</strong>
               </span>
             </div>
+            <FloatPanel
+              key={detail.data.id}
+              invoice={detail.data}
+              onChanged={(text) => {
+                // Paga, ela deixa de ser a atual: fixa a escolha para a tela não pular.
+                setInvoiceId(detail.data!.id)
+                reload()
+                undo.written(text)
+              }}
+            />
             {!personId && detail.data.people.length > 1 && (
               <dl className="card">
                 {detail.data.people.map((person) => (
