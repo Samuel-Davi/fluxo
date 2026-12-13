@@ -173,7 +173,7 @@ const hasSettlements = (row: ExpenseRow) =>
   row.installments.some((i) => i.shares.some((s) => s.settlements.length > 0))
 
 const blocked = () =>
-  new AppError(409, 'HAS_SETTLEMENTS', 'Há quitações neste gasto. Desfaça-as antes.')
+  new AppError(409, 'HAS_SETTLEMENTS', 'Há quitações neste gasto. Remova-as antes, em Faturas.')
 
 export function updateExpense(
   prisma: PrismaClient,

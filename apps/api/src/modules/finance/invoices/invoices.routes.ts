@@ -22,7 +22,13 @@ import { launchOnRead } from '../recurring/launch.hook.js'
 import { toDateText } from '../write.js'
 import { reallocateExpenses, updateInvoiceDates } from './dates.repository.js'
 import { addDeposit, payInvoice, removeDeposit } from './float.repository.js'
-import { getInvoice, listInvoices, moveInstallment, settleShare } from './invoices.repository.js'
+import {
+  getInvoice,
+  listInvoices,
+  moveInstallment,
+  removeSettlement,
+  settleShare,
+} from './invoices.repository.js'
 
 // Faturas, ajuste de parcela e quitação. As respostas são filtradas pelos schemas.
 export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
@@ -125,6 +131,15 @@ export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
     async (request, reply) => {
       const row = await settleShare(app.prisma, request.user.id, request.params.id, request.body)
       return reply.status(201).send({ ...row, paidOn: toDateText(row.paidOn) })
+    },
+  )
+
+  app.delete(
+    '/settlements/:id',
+    { schema: { tags, summary: 'Remove uma quitação', params: idParams } },
+    async (request, reply) => {
+      await removeSettlement(app.prisma, request.user.id, request.params.id)
+      return reply.status(204).send()
     },
   )
 

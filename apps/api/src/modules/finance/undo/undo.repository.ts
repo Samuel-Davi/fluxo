@@ -41,7 +41,7 @@ async function revertInvoice(tx: Tx, id: string, before: InvoicePayload) {
 }
 
 async function revert(tx: Tx, { action, entityType, entityId }: Undoable, payload: unknown) {
-  // Quitação só nasce; parcela só é ajustada; gasto e entrada são criados, alterados ou removidos.
+  // Quitação nasce e é removida; parcela só é ajustada; gasto e entrada também são alterados.
   if (entityType === 'Invoice') {
     await revertInvoice(tx, entityId, payload as InvoicePayload)
   } else if (entityType === 'FloatDeposit') {
@@ -61,7 +61,19 @@ async function revert(tx: Tx, { action, entityType, entityId }: Undoable, payloa
     })
     await tx.recurringRule.update({ where: { id: entityId }, data: { active: false } })
   } else if (entityType === 'Settlement') {
-    await tx.settlement.delete({ where: { id: entityId } })
+    if (action === 'create') {
+      await tx.settlement.delete({ where: { id: entityId } })
+    } else {
+      const before = payload as {
+        shareId: string
+        amountCents: number
+        paidOn: string
+        note: string | null
+      }
+      await tx.settlement.create({
+        data: { ...before, id: entityId, paidOn: toDate(before.paidOn) },
+      })
+    }
   } else if (entityType === 'Installment') {
     const before = payload as { invoiceId: string | null; dueDate: string }
     await tx.installment.update({

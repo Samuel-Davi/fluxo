@@ -29,6 +29,7 @@ const share = {
   amountCents: 1500,
   paidCents: 500,
   missingCents: 1000,
+  settlements: [{ id: 'q1', amountCents: 500, paidOn: '2020-01-05' }],
 }
 const detail = (id: string) => ({
   status: 200,
@@ -62,6 +63,7 @@ const routes = {
 }
 
 const picker = () => screen.findByRole('group', { name: 'Fatura' })
+const expenseItem = () => screen.getByText('Geladeira').closest('li')! // o gasto, não a quitação
 const chosen = async () =>
   within(await picker()).getByRole('button', { pressed: true }).textContent ?? ''
 
@@ -75,7 +77,7 @@ describe('faturas', () => {
     expect(totals).toContain('30,00')
     expect(totals).toContain('5,00')
     expect(totals).toContain('25,00')
-    expect(screen.getByRole('listitem').textContent).toContain('1/3')
+    expect(expenseItem().textContent).toContain('1/3')
   })
 
   it('com ?fatura= no endereço, abre aquela fatura', async () => {
@@ -249,13 +251,28 @@ describe('faturas', () => {
     })
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Quitar parte de Ana' }))
-    const item = within(screen.getByRole('listitem'))
+    const item = within(expenseItem())
     expect(item.getByLabelText<HTMLInputElement>('Valor pago (R$)').value).toBe('10,00')
     await user.click(item.getByRole('button', { name: 'Confirmar quitação' }))
 
     expect(await screen.findByRole('button', { name: 'Desfazer' })).toBeDefined()
     expect(writes[0]?.body).toMatchObject({ amountCents: 1000 })
     expect(writes[0]?.body).toHaveProperty('paidOn')
+  })
+
+  it('mostra as quitações e remove uma, com Desfazer', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { writes } = openApp('/faturas', {
+      ...routes,
+      'DELETE /api/settlements/q1': { status: 204 },
+    })
+    const paid = await screen.findByRole('list', { name: 'Quitações de Ana' })
+    expect(paid.textContent).toContain('5,00 em 05/01/2020')
+    await userEvent.setup().click(within(paid).getByRole('button', { name: /Remover/ }))
+
+    expect(await screen.findByText('Quitação removida.')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Desfazer' })).toBeDefined()
+    expect(writes[0]).toMatchObject({ method: 'DELETE', path: '/api/settlements/q1' })
   })
 
   it('ajusta a fatura de uma parcela', async () => {
@@ -265,7 +282,7 @@ describe('faturas', () => {
     })
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Mudar fatura' }))
-    const item = within(screen.getByRole('listitem'))
+    const item = within(expenseItem())
     const due = item.getByLabelText('Novo vencimento')
     await user.clear(due)
     await user.type(due, '2020-02-10')

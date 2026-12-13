@@ -62,6 +62,9 @@ export const invoiceDetailResponse = invoiceResponse.extend({
           amountCents: z.number().int(),
           paidCents: z.number().int(),
           missingCents: z.number().int(),
+          settlements: z.array(
+            z.object({ id: z.string(), amountCents: z.number().int(), paidOn: z.iso.date() }),
+          ),
         }),
       ),
     }),

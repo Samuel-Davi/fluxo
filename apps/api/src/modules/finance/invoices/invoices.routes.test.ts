@@ -103,6 +103,48 @@ describe('faturas, quitação e ajuste de parcela', () => {
     expect((await ctx.me.settle(share.id, 300)).body.remainingCents).toBe(0)
   })
 
+  it('remover a quitação reabre a parte e libera o gasto; o desfazer a traz de volta', async () => {
+    const expense = await ctx.me.expense()
+    const share = expense.installments[0]!.shares[0]!
+    const { id } = (await ctx.me.settle(share.id, 700, { paidOn: '2026-12-05', note: 'pix' })).body
+    const [invoice] = await invoices()
+    const seen = async () => (await detail(invoice!.id)).items[0]!.shares[0]
+    const settled = {
+      missingCents: 300,
+      settlements: [{ id, amountCents: 700, paidOn: '2026-12-05' }],
+    }
+    expect(await seen()).toMatchObject(settled)
+    const blocked = await ctx.me.call('DELETE', `/api/expenses/${expense.id}`)
+    expect(blocked.code).toBe('HAS_SETTLEMENTS')
+
+    expect((await ctx.me.call('DELETE', `/api/settlements/${id}`)).status).toBe(204)
+    expect(await seen()).toMatchObject({ missingCents: 1000, settlements: [] })
+    expect((await ctx.me.call('DELETE', `/api/settlements/${id}`)).status).toBe(404)
+    expect((await ctx.me.call('DELETE', `/api/expenses/${expense.id}`)).status).toBe(204)
+
+    await ctx.me.call('POST', '/api/undo') // o gasto volta
+    await ctx.me.call('POST', '/api/undo') // a quitação volta
+    expect(await seen()).toMatchObject(settled)
+    expect(await ctx.app.prisma.settlement.findFirst()).toMatchObject({ id, note: 'pix' })
+    await ctx.me.call('POST', '/api/undo') // e a criação dela também se desfaz
+    expect(await ctx.app.prisma.settlement.count()).toBe(0)
+  })
+
+  it('numa fatura paga, remover a quitação a mantém paga, e o pagamento ainda se desfaz', async () => {
+    await ctx.me.expense()
+    const [invoice] = await invoices()
+    const url = `/api/invoices/${invoice!.id}`
+    await ctx.me.call('POST', `${url}/pay`, { paidOn: '2026-12-12' })
+    const { id } = (await ctx.app.prisma.settlement.findFirst())!
+    expect((await ctx.me.call('DELETE', `/api/settlements/${id}`)).status).toBe(204)
+    expect(await detail(invoice!.id)).toMatchObject({ paidOn: '2026-12-12', missingCents: 1000 })
+
+    await ctx.me.call('POST', '/api/undo')
+    expect(await detail(invoice!.id)).toMatchObject({ paidOn: '2026-12-12', missingCents: 0 })
+    await ctx.me.call('POST', '/api/undo')
+    expect(await detail(invoice!.id)).toMatchObject({ paidOn: null, missingCents: 1000 })
+  })
+
   it('duas quitações simultâneas nunca pagam mais que a parte', async () => {
     const share = (await ctx.me.expense()).installments[0]!.shares[0]!
     const results = await Promise.all(Array.from({ length: 5 }, () => ctx.me.settle(share.id, 600)))
@@ -147,5 +189,8 @@ describe('faturas, quitação e ajuste de parcela', () => {
       (await ctx.me.call('GET', `/api/invoices/${invoice!.id}?personId=${foreignPerson}`)).status,
     ).toBe(404)
     expect(await ctx.app.prisma.settlement.count()).toBe(0)
+    const { id } = (await ctx.me.settle(installment!.shares[0]!.id, 100)).body
+    expect((await other.call('DELETE', `/api/settlements/${id}`)).status).toBe(404)
+    expect(await ctx.app.prisma.settlement.count()).toBe(1)
   })
 })
