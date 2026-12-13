@@ -61,7 +61,7 @@ export const getExpense = (prisma: PrismaClient, userId: string, id: string) =>
   findExpense(prisma, userId, id)
 
 export function listExpenses(prisma: PrismaClient, userId: string, query: ListExpensesQuery) {
-  const { from, to, cardId, merchant, limit } = query
+  const { from, to, cardId, merchant, limit, offset } = query
   return prisma.transaction.findMany({
     where: {
       userId,
@@ -71,8 +71,10 @@ export function listExpenses(prisma: PrismaClient, userId: string, query: ListEx
       ...(cardId && { cardId }),
       ...(merchant && { merchant: { contains: merchant, mode: 'insensitive' } }),
     },
-    orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
+    // O id desempata: sem ordem fixa, um gasto poderia repetir ou sumir entre páginas.
+    orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     take: limit,
+    skip: offset,
     include,
   })
 }

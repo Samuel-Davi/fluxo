@@ -111,4 +111,21 @@ describe('/api/expenses', () => {
     expect(names).toEqual(['segundo de hoje', 'primeiro de hoje', 'antigo'])
     expect((await list('?limit=1')).json<Expense[]>()).toHaveLength(1)
   })
+
+  it('offset pula os já vistos, mesmo com datas e criação iguais', async () => {
+    for (const description of ['a', 'b', 'c', 'd', 'e']) await create(uber({ description }))
+    await app.prisma.transaction.updateMany({ data: { createdAt: new Date() } })
+
+    const ids = async (query: string) =>
+      (await list(query)).json<Expense[]>().map((expense) => expense.id)
+    const all = await ids('')
+    expect(all).toHaveLength(5)
+    expect(all).toEqual([...all].sort().reverse())
+    expect([
+      ...(await ids('?limit=2')),
+      ...(await ids('?limit=2&offset=2')),
+      ...(await ids('?limit=2&offset=4')),
+    ]).toEqual(all)
+    expect((await list('?offset=-1')).statusCode).toBe(400)
+  })
 })

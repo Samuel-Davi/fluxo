@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { formatDate } from '../lib/date.js'
 import type { Card, Expense, ExpenseDetail, Person, RecurringRule } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
+import { usePages } from '../lib/usePages.js'
 import { BankIcon } from '../ui/BankIcon.js'
 import { useMoney } from '../ui/hideValues.js'
 import { RemoveButton } from '../ui/RemoveButton.js'
@@ -21,7 +22,7 @@ export function ExpensesSection({ written }: Props) {
   const money = useMoney()
   const cards = useFetch<Card[]>('/api/cards?includeArchived=true')
   const people = useFetch<Person[]>('/api/people?includeArchived=true')
-  const expenses = useFetch<Expense[]>('/api/expenses')
+  const expenses = usePages<Expense>('/api/expenses')
   const rules = useFetch<RecurringRule[]>('/api/recurring')
   const [editing, setEditing] = useState<string | null>(null)
   const detail = useFetch<ExpenseDetail>(editing && `/api/expenses/${editing}`)
@@ -122,6 +123,15 @@ export function ExpensesSection({ written }: Props) {
           </li>
         ))}
       </ul>
+      {expenses.error ? (
+        <Status error={expenses.error} onRetry={expenses.reload} />
+      ) : (
+        expenses.hasMore && (
+          <button type="button" disabled={expenses.loadingMore} onClick={expenses.loadMore}>
+            {expenses.loadingMore ? 'Carregando…' : 'Ver mais'}
+          </button>
+        )
+      )}
     </>
   )
 }
