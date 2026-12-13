@@ -56,7 +56,17 @@ describe('ocultar valores', () => {
       'GET /api/invoices': invoices,
       'GET /api/invoices/n1': {
         status: 200,
-        body: { ...invoices.body[0], people: [], items: [] },
+        body: {
+          ...invoices.body[0],
+          savedCents: 0,
+          toSaveCents: 0,
+          surplusCents: 0,
+          paidOn: null,
+          yieldCents: null,
+          deposits: [],
+          people: [],
+          items: [],
+        },
       },
     })
     expect((await screen.findByRole('group', { name: 'Resumo' })).textContent).not.toContain(

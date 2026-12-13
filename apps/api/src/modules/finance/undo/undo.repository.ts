@@ -5,13 +5,31 @@ import { audit, inUserTransaction, toDate, type AuditEntry, type Tx } from '../w
 
 type Undoable = {
   action: 'create' | 'update' | 'delete'
-  entityType: 'Transaction' | 'Installment' | 'Settlement' | 'RecurringRule'
+  entityType:
+    'Transaction' | 'Installment' | 'Settlement' | 'RecurringRule' | 'Invoice' | 'FloatDeposit'
   entityId: string
 }
 
 async function revert(tx: Tx, { action, entityType, entityId }: Undoable, payload: unknown) {
   // Quitação só nasce; parcela só é ajustada; gasto e entrada são criados, alterados ou removidos.
-  if (entityType === 'RecurringRule') {
+  if (entityType === 'Invoice') {
+    // Pagamento da fatura: saem as quitações que ele criou e ela volta a aberta.
+    const { settlementIds } = payload as { settlementIds: string[] }
+    await tx.settlement.deleteMany({ where: { id: { in: settlementIds } } })
+    await tx.invoice.update({
+      where: { id: entityId },
+      data: { status: 'OPEN', paidAt: null, yieldCents: null },
+    })
+  } else if (entityType === 'FloatDeposit') {
+    if (action === 'create') {
+      await tx.floatDeposit.delete({ where: { id: entityId } })
+    } else {
+      const before = payload as { invoiceId: string; amountCents: number; date: string }
+      await tx.floatDeposit.create({
+        data: { ...before, id: entityId, date: toDate(before.date) },
+      })
+    }
+  } else if (entityType === 'RecurringRule') {
     // Só a criação é auditada: sai a regra junto com tudo o que ela lançou.
     await tx.transaction.updateMany({
       where: { recurringRuleId: entityId, deletedAt: null },
@@ -44,7 +62,16 @@ export function undoLast(prisma: PrismaClient, userId: string) {
         userId,
         undoneAt: null,
         action: { in: ['create', 'update', 'delete'] },
-        entityType: { in: ['Transaction', 'Installment', 'Settlement', 'RecurringRule'] },
+        entityType: {
+          in: [
+            'Transaction',
+            'Installment',
+            'Settlement',
+            'RecurringRule',
+            'Invoice',
+            'FloatDeposit',
+          ],
+        },
       },
       orderBy: { createdAt: 'desc' },
     })

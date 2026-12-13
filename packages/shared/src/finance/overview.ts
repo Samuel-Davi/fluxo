@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { totalsResponse } from './common.js'
+import { floatFields } from './invoices.js'
 
 // Resumo do Início. Os totais somam a próxima fatura em aberto de cada cartão.
 export const overviewResponse = totalsResponse.extend({
   month: z.string(), // YYYY-MM no fuso do usuário
   cards: z.array(
     totalsResponse.extend({
+      ...floatFields,
       invoiceId: z.string(),
       cardId: z.string(),
       cardName: z.string(),

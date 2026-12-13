@@ -12,6 +12,12 @@ describe('currentInvoice', () => {
     expect(currentInvoice(list)?.id).toBe('nubank')
   })
 
+  it('pula a fatura que já paguei, mesmo com gente me devendo', () => {
+    const paid = { ...invoice('bb', '2999-12-15', 4000), paidOn: '2999-12-10' }
+    const list = [invoice('nubank', '2999-12-20', 80000), paid]
+    expect(currentInvoice(list)?.id).toBe('nubank')
+  })
+
   it('com todas pagas, mostra a próxima a vencer', () => {
     const list = [invoice('b', '2999-12-20', 0), invoice('a', '2999-12-15', 0)]
     expect(currentInvoice(list)?.id).toBe('a')

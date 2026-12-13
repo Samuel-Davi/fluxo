@@ -502,6 +502,20 @@ dd {
   font-size: 0.875rem;
 }
 
+/* ---------- cofrinho ---------- */
+
+section[aria-label='Cofrinho'] .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.deposits {
+  list-style: none;
+  padding: 0;
+  font-size: 0.875rem;
+}
+
 /* ---------- linha do tempo ---------- */
 
 .box > .actions {

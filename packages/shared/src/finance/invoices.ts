@@ -4,7 +4,17 @@ import { centsField, dateField, totalsResponse } from './common.js'
 export const listInvoicesQuery = z.object({ cardId: z.uuid().optional() })
 export const invoiceDetailQuery = z.object({ personId: z.uuid().optional() })
 
+// O cofrinho da fatura. `paidOn` preenchido = já paguei o banco.
+export const floatFields = {
+  savedCents: z.number().int(),
+  toSaveCents: z.number().int(),
+  surplusCents: z.number().int(),
+  paidOn: z.iso.date().nullable(),
+  yieldCents: z.number().int().nullable(),
+}
+
 export const invoiceResponse = totalsResponse.extend({
+  ...floatFields,
   id: z.string(),
   cardId: z.string(),
   cardName: z.string(),
@@ -13,7 +23,26 @@ export const invoiceResponse = totalsResponse.extend({
 })
 export type InvoiceResponse = z.infer<typeof invoiceResponse>
 
+export const depositResponse = z.object({
+  id: z.string(),
+  amountCents: z.number().int(),
+  date: z.iso.date(),
+})
+
+export const createDepositInput = z.object({
+  amountCents: centsField,
+  date: dateField.optional(), // sem data: hoje, no fuso do usuário
+})
+export type CreateDepositInput = z.infer<typeof createDepositInput>
+
+export const payInvoiceInput = z.object({
+  paidOn: dateField.optional(), // sem data: hoje, no fuso do usuário
+  yieldCents: z.number().int().min(0).max(100_000_000).optional(),
+})
+export type PayInvoiceInput = z.infer<typeof payInvoiceInput>
+
 export const invoiceDetailResponse = invoiceResponse.extend({
+  deposits: z.array(depositResponse),
   people: z.array(totalsResponse.extend({ personId: z.string(), personName: z.string() })),
   items: z.array(
     z.object({

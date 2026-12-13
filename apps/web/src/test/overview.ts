@@ -6,6 +6,9 @@ const invoice = (invoiceId: string, cardId: string, cardName: string, dueDate: s
   totalCents: 10000,
   paidCents: 2500,
   missingCents: 7500,
+  savedCents: 2500,
+  toSaveCents: 7500,
+  paidOn: null,
 })
 
 // Resumo do Início como a API devolve (valores fictícios).

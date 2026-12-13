@@ -23,6 +23,7 @@ _Todos os dados das capturas são fictícios._
 - **Parcelamento** sem perder centavo: o resto da divisão vai para a 1ª parcela e cada parcela cai na fatura seguinte.
 - **Divisão** de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim".
 - **Gastos constantes**: lançados a cada mês no dia certo, com edição dos próximos e encerramento.
+- **Cofrinho da fatura**: quanto já está guardado, quanto falta, e o rendimento anotado no pagamento.
 - **Quem te deve**, com quitação parcial e atalho que abre a fatura já filtrada.
 - **Alterar, remover e desfazer** a última ação, com registro de auditoria.
 - **Cartões e pessoas** cadastrados, editados e arquivados pela própria web.
@@ -111,6 +112,8 @@ Outros comandos: `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` e `p
 - Tarefas e projetos estão só no schema do banco.
 - A regra de fechamento da fatura foi conferida com uma fatura real só. A fatura de uma parcela pode ser mudada à mão.
 - Gastos constantes valem só para cartão, uma vez por mês, e são lançados quando o app é aberto.
+- Pagar a fatura quita a sua parte, e gasto com parte quitada não pode ser alterado nem removido sem desfazer.
+- O rendimento do cofrinho é só anotado: o app não calcula nem estima.
 - Cartão ou pessoa arquivada não pode ser desarquivada.
 - Mudar os dias de um cartão não recalcula as faturas já criadas.
 - Não há cadastro de usuário nem recuperação de senha.

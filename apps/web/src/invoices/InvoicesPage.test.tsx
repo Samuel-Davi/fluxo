@@ -12,6 +12,11 @@ const invoice = (id: string, dueDate: string, cardId = 'c1', cardName = 'BB') =>
   totalCents: 3000,
   paidCents: 500,
   missingCents: 2500,
+  savedCents: 500,
+  toSaveCents: 2500,
+  surplusCents: 0,
+  paidOn: null,
+  yieldCents: null,
 })
 const list = {
   status: 200,
@@ -29,6 +34,7 @@ const detail = (id: string) => ({
   status: 200,
   body: {
     ...invoice(id, '2020-01-10'),
+    deposits: [],
     people: [
       { personId: 'p2', personName: 'Ana', totalCents: 1500, paidCents: 500, missingCents: 1000 },
     ],
