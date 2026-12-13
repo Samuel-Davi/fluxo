@@ -26,6 +26,7 @@ export const dateField = z.iso
   })
 
 export const limitField = z.coerce.number().int().min(1).max(100).default(50)
+export const offsetField = z.coerce.number().int().min(0).max(1_000_000).default(0)
 export const periodQuery = z.object({ from: dateField.optional(), to: dateField.optional() })
 
 export const totalsResponse = z.object({

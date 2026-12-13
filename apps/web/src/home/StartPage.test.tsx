@@ -43,11 +43,39 @@ describe('início', () => {
     expect(screen.getByRole('heading', { name: 'Gastos · PicPay' })).toBeDefined()
   })
 
+  it('muda a ordem dos cartões e volta ao primeiro', async () => {
+    let cards = overview.body.cards
+    const { writes } = openApp('/', {
+      'GET /api/overview': () =>
+        Promise.resolve({ status: 200, body: { ...overview.body, cards } }),
+      'PUT /api/cards/order': () => {
+        cards = [...cards].reverse()
+        return Promise.resolve({ status: 204 })
+      },
+    })
+    const user = userEvent.setup()
+    await user.click((await deck()).getByRole('button', { name: 'Mostrar PicPay' }))
+    await user.click(screen.getByRole('button', { name: 'Ordenar cartões' }))
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Subir BB' }).disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Subir PicPay' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar ordem' }))
+
+    await waitFor(async () =>
+      expect((await deck()).getAllByRole('link')[0]!.textContent).toContain('PicPay'),
+    )
+    expect(writes[0]).toMatchObject({ method: 'PUT', body: { cardIds: ['c2', 'c1'] } })
+    expect(await screen.findByRole('heading', { name: 'Gastos · PicPay' })).toBeDefined()
+    // O próximo vencimento continua sendo pela data, não pela ordem.
+    expect(screen.getByRole('region', { name: 'Falta pagar' }).textContent).toContain(
+      'BB, 10/01/2999',
+    )
+  })
+
   it('mostra quem te deve e, em cada dívida, o caminho para quitar', async () => {
     openApp('/', home)
     const owed = within(await screen.findByRole('region', { name: 'Quem te deve' }))
     const settle = owed.getByRole('link', { name: 'Quitar Ana no PicPay' })
-    expect(settle.getAttribute('href')).toBe('/faturas?cartao=c2&fatura=i2&responsavel=p2')
+    expect(settle.getAttribute('href')).toBe('/faturas?fatura=i2&responsavel=p2')
     expect(owed.getByRole('listitem').textContent).toContain('25,00')
   })
 

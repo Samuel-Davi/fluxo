@@ -65,7 +65,7 @@ describe('cadastros', () => {
     const list = await section('Cartões')
     await user.click(list.getByRole('button', { name: 'Editar BB' }))
     const form = within(list.getByRole('form', { name: 'Editar BB' }))
-    expect(form.getByText(/Faturas já criadas não mudam/)).toBeDefined()
+    expect(form.getByText(/atualiza as faturas que ainda não fecharam/)).toBeDefined()
     await user.clear(form.getByLabelText('Dia do vencimento'))
     await user.type(form.getByLabelText('Dia do vencimento'), '12')
     await user.click(form.getByRole('button', { name: 'Salvar' }))

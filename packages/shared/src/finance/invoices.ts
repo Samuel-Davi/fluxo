@@ -69,6 +69,29 @@ export const invoiceDetailResponse = invoiceResponse.extend({
 })
 export type InvoiceDetailResponse = z.infer<typeof invoiceDetailResponse>
 
+export const updateInvoiceDatesInput = z.object({ closingDate: dateField, dueDate: dateField })
+export type UpdateInvoiceDatesInput = z.infer<typeof updateInvoiceDatesInput>
+
+export const updateInvoiceDatesResponse = z.object({
+  changed: z.boolean(), // false: já eram essas datas, nada foi gravado (nada a desfazer)
+  // Compras que, pela data, são de outra fatura. Só mudam se a pessoa pedir.
+  toMove: z.array(
+    z.object({
+      expenseId: z.string(),
+      description: z.string(),
+      purchaseDate: z.iso.date(),
+      totalCents: z.number().int(),
+      currentDueDate: z.iso.date(), // vencimento da fatura em que está
+      dueDate: z.iso.date(), // vencimento da fatura certa
+    }),
+  ),
+})
+export type UpdateInvoiceDatesResponse = z.infer<typeof updateInvoiceDatesResponse>
+
+export const reallocateExpensesInput = z.object({ expenseIds: z.array(z.uuid()).min(1).max(500) })
+export const reallocateExpensesResponse = z.object({ moved: z.number().int() })
+export type ReallocateExpensesResponse = z.infer<typeof reallocateExpensesResponse>
+
 export const updateInstallmentInput = z.object({ dueDate: dateField })
 
 export const installmentResponse = z.object({

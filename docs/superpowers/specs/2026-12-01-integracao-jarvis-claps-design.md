@@ -168,6 +168,8 @@ bloqueado até as quitações serem desfeitas.
 
 Cada fase tem especificação ou plano próprio, um PR e algo verificável.
 
+Desde 12/12/2026, as fases 5 e 6 trocaram de lugar no roteiro (`docs/story-map.md`): a demonstração com LLM vem antes do `jarvis-claps`. A tabela e as notas abaixo usam a numeração antiga.
+
 | Fase | Entrega                                                                                              | Passos antigos      | Pronto quando                                   |
 | ---- | ---------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------- |
 | 0    | Documentação: commit do pendente, ADRs novos, story map                                              | 0.5                 | Decisões registradas                            |

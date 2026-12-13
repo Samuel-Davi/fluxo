@@ -75,6 +75,7 @@ model Card {
   aliases    String[]  @default([]) // para a voz: "banco do brasil", "bb"
   closingDay Int // dia de fechamento da fatura (1-31)
   dueDay     Int // dia de vencimento (1-31)
+  position   Int? // ordem escolhida para o Início; null = sem escolha, por vencimento
   archivedAt DateTime? @db.Timestamptz(3)
 
   invoices     Invoice[]

@@ -111,4 +111,40 @@ describe('/api/expenses', () => {
     expect(names).toEqual(['segundo de hoje', 'primeiro de hoje', 'antigo'])
     expect((await list('?limit=1')).json<Expense[]>()).toHaveLength(1)
   })
+
+  it('busca na descrição, na loja e na observação, sem ligar para acento', async () => {
+    await create(uber({ description: 'Almoço com a Ana' }))
+    await create(uber({ description: 'Compra', merchant: 'Padaria São João' }))
+    await create(uber({ description: 'Outra', note: 'almoco de domingo, 100%' }))
+
+    const found = async (q: string, rest = '') =>
+      (await list(`?q=${encodeURIComponent(q)}${rest}`))
+        .json<Expense[]>()
+        .map((e) => e.description)
+        .sort()
+    expect(await found('ALMOCO')).toEqual(['Almoço com a Ana', 'Outra'])
+    expect(await found('almoço')).toEqual(['Almoço com a Ana', 'Outra'])
+    expect(await found('sao joao')).toEqual(['Compra'])
+    expect(await found('100%')).toEqual(['Outra'])
+    expect(await found('%')).toEqual(['Outra']) // não é curinga
+    expect(await found('almoco', '&from=2099-01-01')).toEqual([])
+    expect(await found('nada disso')).toEqual([])
+  })
+
+  it('offset pula os já vistos, mesmo com datas e criação iguais', async () => {
+    for (const description of ['a', 'b', 'c', 'd', 'e']) await create(uber({ description }))
+    await app.prisma.transaction.updateMany({ data: { createdAt: new Date() } })
+
+    const ids = async (query: string) =>
+      (await list(query)).json<Expense[]>().map((expense) => expense.id)
+    const all = await ids('')
+    expect(all).toHaveLength(5)
+    expect(all).toEqual([...all].sort().reverse())
+    expect([
+      ...(await ids('?limit=2')),
+      ...(await ids('?limit=2&offset=2')),
+      ...(await ids('?limit=2&offset=4')),
+    ]).toEqual(all)
+    expect((await list('?offset=-1')).statusCode).toBe(400)
+  })
 })

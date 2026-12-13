@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import { atLeastOneField, centsField, dateField, limitField, periodQuery } from './common.js'
+import {
+  atLeastOneField,
+  centsField,
+  dateField,
+  limitField,
+  offsetField,
+  periodQuery,
+} from './common.js'
 
 const descriptionField = z.string().trim().min(1).max(120)
 const merchantField = z.string().trim().min(1).max(60)
@@ -93,6 +100,8 @@ export type ExpenseDetailResponse = z.infer<typeof expenseDetailResponse>
 export const listExpensesQuery = periodQuery.extend({
   cardId: z.uuid().optional(),
   merchant: z.string().trim().min(1).max(60).optional(),
+  q: z.string().trim().min(1).max(60).optional(), // descrição, loja ou observação
   limit: limitField,
+  offset: offsetField,
 })
 export type ListExpensesQuery = z.infer<typeof listExpensesQuery>

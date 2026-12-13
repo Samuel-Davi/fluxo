@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { formatDate } from '../lib/date.js'
 import type { Invoice, InvoiceDetail, Person } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
 import { useMoney } from '../ui/hideValues.js'
@@ -8,20 +7,21 @@ import { Status } from '../ui/Status.js'
 import { useUndo } from '../ui/useUndo.js'
 import { currentInvoice } from './current.js'
 import { FloatPanel } from './FloatPanel.js'
+import { InvoiceDates } from './InvoiceDates.js'
 import { InvoiceItem } from './InvoiceItem.js'
+import { InvoicePicker } from './InvoicePicker.js'
 
 export function InvoicesPage() {
   const invoices = useFetch<Invoice[]>('/api/invoices')
   const people = useFetch<Person[]>('/api/people?includeArchived=true')
   // O endereço pode trazer a escolha pronta (quem vem de uma dívida no Início).
   const [params] = useSearchParams()
-  const [cardId, setCardId] = useState(params.get('cartao') ?? '')
   const [invoiceId, setInvoiceId] = useState(params.get('fatura') ?? '')
   const [personId, setPersonId] = useState(params.get('responsavel') ?? '')
 
   // Sem escolha, abre a mesma fatura que o Início destaca.
-  const ofCard = (invoices.data ?? []).filter((invoice) => !cardId || invoice.cardId === cardId)
-  const selected = ofCard.find((invoice) => invoice.id === invoiceId) ?? currentInvoice(ofCard)
+  const current = currentInvoice(invoices.data ?? [])
+  const selected = invoices.data?.find((invoice) => invoice.id === invoiceId) ?? current
   const detail = useFetch<InvoiceDetail>(
     selected ? `/api/invoices/${selected.id}${personId ? `?personId=${personId}` : ''}` : null,
   )
@@ -30,8 +30,19 @@ export function InvoicesPage() {
     invoices.reload()
     detail.reload()
   }
-  const undo = useUndo(reload)
+  const [undone, setUndone] = useState(0)
+  const undo = useUndo(() => {
+    setUndone((count) => count + 1)
+    reload()
+  })
   const money = useMoney()
+
+  function written(text: string) {
+    // Paga ou com outras datas, ela pode deixar de ser a atual: fixa a escolha.
+    if (detail.data) setInvoiceId(detail.data.id)
+    reload()
+    undo.written(text)
+  }
 
   if (!invoices.data || !people.data) {
     return (
@@ -45,36 +56,19 @@ export function InvoicesPage() {
     )
   }
 
-  const cards = [...new Map(invoices.data.map((i) => [i.cardId, i.cardName])).entries()]
-
   return (
     <div className="columns">
       <div className="col">
-        {invoices.data.length === 0 ? (
+        {!selected || !current ? (
           <p className="empty">Nenhuma fatura ainda.</p>
         ) : (
           <div className="card filters">
-            <label>
-              Cartão
-              <select value={cardId} onChange={(event) => setCardId(event.target.value)}>
-                <option value="">Todos</option>
-                {cards.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Fatura
-              <select value={selected?.id ?? ''} onChange={(e) => setInvoiceId(e.target.value)}>
-                {ofCard.map((invoice) => (
-                  <option key={invoice.id} value={invoice.id}>
-                    {invoice.cardName} · {formatDate(invoice.dueDate)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <InvoicePicker
+              invoices={invoices.data}
+              selected={selected}
+              current={current}
+              onSelect={setInvoiceId}
+            />
             <label>
               Responsável
               <select value={personId} onChange={(event) => setPersonId(event.target.value)}>
@@ -92,9 +86,13 @@ export function InvoicesPage() {
         )}
         {detail.data && (
           <>
-            <p className="muted">
-              Fecha {formatDate(detail.data.closingDate)} · vence {formatDate(detail.data.dueDate)}
-            </p>
+            <InvoiceDates
+              // Desfeito o ajuste, a lista de compras a mover deixa de valer.
+              key={`${detail.data.id}-${undone}`}
+              invoice={detail.data}
+              onChanged={written}
+              onUnchanged={undo.unchanged}
+            />
             <div className="totals" role="group" aria-label="Resumo">
               <span>
                 Total <strong>{money(detail.data.totalCents)}</strong>
@@ -106,16 +104,7 @@ export function InvoicesPage() {
                 Falta <strong>{money(detail.data.missingCents)}</strong>
               </span>
             </div>
-            <FloatPanel
-              key={detail.data.id}
-              invoice={detail.data}
-              onChanged={(text) => {
-                // Paga, ela deixa de ser a atual: fixa a escolha para a tela não pular.
-                setInvoiceId(detail.data!.id)
-                reload()
-                undo.written(text)
-              }}
-            />
+            <FloatPanel key={detail.data.id} invoice={detail.data} onChanged={written} />
             {!personId && detail.data.people.length > 1 && (
               <dl className="card">
                 {detail.data.people.map((person) => (

@@ -60,8 +60,23 @@ export type ExpenseRow = Awaited<ReturnType<typeof findExpense>>
 export const getExpense = (prisma: PrismaClient, userId: string, id: string) =>
   findExpense(prisma, userId, id)
 
-export function listExpenses(prisma: PrismaClient, userId: string, query: ListExpensesQuery) {
-  const { from, to, cardId, merchant, limit } = query
+// Sem acento nem maiúscula, dos dois lados: "almoco" acha "Almoço". Feito com translate() para
+// não depender da extensão unaccent.
+const ACCENTED = 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ'
+const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '')
+
+async function searchIds(prisma: PrismaClient, userId: string, q: string) {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Transaction"
+    WHERE "userId" = ${userId} AND kind = 'CARD_EXPENSE' AND "deletedAt" IS NULL
+      AND position(${plain(q).toLowerCase()} IN lower(translate(
+        concat_ws(' ', description, merchant, note), ${ACCENTED}, ${plain(ACCENTED)}
+      ))) > 0`
+  return rows.map((row) => row.id)
+}
+
+export async function listExpenses(prisma: PrismaClient, userId: string, query: ListExpensesQuery) {
+  const { from, to, cardId, merchant, q, limit, offset } = query
   return prisma.transaction.findMany({
     where: {
       userId,
@@ -69,10 +84,13 @@ export function listExpenses(prisma: PrismaClient, userId: string, query: ListEx
       deletedAt: null,
       purchaseDate: definedOnly({ gte: from && toDate(from), lte: to && toDate(to) }),
       ...(cardId && { cardId }),
+      ...(q && { id: { in: await searchIds(prisma, userId, q) } }),
       ...(merchant && { merchant: { contains: merchant, mode: 'insensitive' } }),
     },
-    orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
+    // O id desempata: sem ordem fixa, um gasto poderia repetir ou sumir entre páginas.
+    orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     take: limit,
+    skip: offset,
     include,
   })
 }
@@ -119,21 +137,23 @@ export async function insertExpense(tx: Tx, userId: string, expense: NewExpense)
   return id
 }
 
-export function createExpense(prisma: PrismaClient, userId: string, input: CreateExpenseInput) {
-  return inUserTransaction(prisma, userId, async (tx) => {
-    const { cardId, split, totalCents, categoryId } = input
-    const card = await ownedCard(tx, userId, cardId)
-    await assertCategory(tx, userId, categoryId, 'EXPENSE')
-    if (split) await assertPeople(tx, userId, personIdsOf(split))
-    const totals = splitTotal(
-      totalCents,
-      split ?? { mode: 'equal', personIds: [await selfPersonId(tx, userId)] },
-    )
-    const purchaseDate = input.purchaseDate ?? (await today(tx, userId))
-    const id = await insertExpense(tx, userId, { ...input, card, purchaseDate, totals })
-    await audit(tx, userId, { entityType: 'Transaction', entityId: id, action: 'create' })
-    return findExpense(tx, userId, id)
-  })
+export const createExpense = (prisma: PrismaClient, userId: string, input: CreateExpenseInput) =>
+  inUserTransaction(prisma, userId, (tx) => createExpenseIn(tx, userId, input))
+
+/** O mesmo, dentro de uma transação que já existe (usar só dentro de `inUserTransaction`). */
+export async function createExpenseIn(tx: Tx, userId: string, input: CreateExpenseInput) {
+  const { cardId, split, totalCents, categoryId } = input
+  const card = await ownedCard(tx, userId, cardId)
+  await assertCategory(tx, userId, categoryId, 'EXPENSE')
+  if (split) await assertPeople(tx, userId, personIdsOf(split))
+  const totals = splitTotal(
+    totalCents,
+    split ?? { mode: 'equal', personIds: [await selfPersonId(tx, userId)] },
+  )
+  const purchaseDate = input.purchaseDate ?? (await today(tx, userId))
+  const id = await insertExpense(tx, userId, { ...input, card, purchaseDate, totals })
+  await audit(tx, userId, { entityType: 'Transaction', entityId: id, action: 'create' })
+  return findExpense(tx, userId, id)
 }
 
 // Parte de cada pessoa no gasto como está gravado.

@@ -516,6 +516,10 @@ section[aria-label='Cofrinho'] .actions {
   font-size: 0.875rem;
 }
 
+.deposits li + li {
+  margin-top: 0.5rem;
+}
+
 /* ---------- linha do tempo ---------- */
 
 .box > .actions {
@@ -699,6 +703,84 @@ section[aria-label='Cofrinho'] .actions {
 .person dd {
   color: var(--muted);
   font-size: 0.8125rem;
+}
+
+/* ---------- ordem dos cartões ---------- */
+
+.order {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+
+.order .round {
+  background: var(--soft);
+}
+
+.order .round:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.timeline[aria-busy='true'] {
+  opacity: 0.5;
+}
+
+/* ---------- escolha da fatura ---------- */
+
+.picker {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.month {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  margin-bottom: 0.5rem;
+  text-align: center;
+}
+
+.month small,
+.option small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.month .round {
+  background: var(--soft);
+}
+
+.month .round:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  border-color: transparent;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.option[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--soft);
 }
 
 /* ---------- formulários ---------- */
@@ -908,7 +990,12 @@ legend {
   font-size: 1rem;
 }
 
+.check small {
+  display: block;
+}
+
 .check input {
+  flex: none;
   width: 1.35rem;
   min-height: 1.35rem;
   accent-color: var(--brand);

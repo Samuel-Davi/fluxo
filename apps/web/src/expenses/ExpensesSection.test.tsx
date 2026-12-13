@@ -62,6 +62,115 @@ describe('gastos', () => {
     expect(items[1]!.textContent).toContain('10/12/2026')
   })
 
+  const page = (from: number, size: number) => ({
+    status: 200,
+    body: Array.from({ length: size }, (_, i) => ({
+      ...expense,
+      id: `n${from + i}`,
+      description: `Gasto ${from + i}`,
+    })),
+  })
+  const more = () => screen.findByRole('button', { name: 'Ver mais' })
+
+  it('Ver mais traz os próximos 50 e some quando acabam', async () => {
+    openApp('/gastos', {
+      'GET /api/expenses': page(0, 50),
+      'GET /api/expenses?offset=50': page(50, 3),
+    })
+    await userEvent.setup().click(await more())
+    expect(await screen.findByText('Gasto 52')).toBeDefined()
+    expect(screen.getAllByRole('listitem')).toHaveLength(53)
+    expect(screen.queryByRole('button', { name: 'Ver mais' })).toBeNull()
+  })
+
+  it('busca por texto e cartão em todos os gastos, com Ver mais, e limpa', async () => {
+    const found = (id: string) => ({ ...expense, id, description: `Feira ${id}` })
+    const { calls } = openApp('/gastos', {
+      'GET /api/expenses': list,
+      'GET /api/expenses?q=feira': { status: 200, body: [found('f1')] },
+      'GET /api/expenses?q=feira&cardId=c1': {
+        status: 200,
+        body: Array.from({ length: 50 }, (_, i) => found(`g${i}`)),
+      },
+      'GET /api/expenses?q=feira&cardId=c1&offset=50': { status: 200, body: [found('h1')] },
+    })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Buscar'), 'feira')
+    expect(await screen.findByText('Feira f1')).toBeDefined()
+    expect(screen.queryByText('Mercado')).toBeNull()
+    expect(calls.filter((path) => path.startsWith('/api/expenses?'))).toHaveLength(1)
+
+    await user.selectOptions(screen.getByLabelText('Cartão'), 'c1')
+    await user.click(await more())
+    expect(await screen.findByText('Feira h1')).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }))
+    expect(await screen.findByText('Mercado')).toBeDefined()
+    expect(screen.getByLabelText<HTMLInputElement>('Buscar').value).toBe('')
+  })
+
+  it('sem resultado ou com falha, os campos da busca continuam na tela', async () => {
+    let fail = false
+    openApp('/gastos', {
+      'GET /api/expenses': list,
+      'GET /api/expenses?from=2026-01-01': () =>
+        Promise.resolve(
+          fail
+            ? { status: 500, body: { error: { code: 'X', message: 'Erro interno.' } } }
+            : { status: 200, body: [] },
+        ),
+      'GET /api/expenses?from=2026-01-01&cardId=c1': { status: 200, body: [] },
+    })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('De'), '2026-01-01')
+    expect(await screen.findByText('Nenhum gasto encontrado.')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }))
+    await screen.findByText('Mercado')
+    fail = true
+    await user.type(screen.getByLabelText('De'), '2026-01-01')
+    expect(await screen.findByRole('button', { name: 'Tentar de novo' })).toBeDefined()
+    expect(screen.getByLabelText('Buscar')).toBeDefined()
+  })
+
+  it('se o Ver mais falha, a lista continua na tela e dá para tentar de novo', async () => {
+    let fail = true
+    openApp('/gastos', {
+      'GET /api/expenses': page(0, 50),
+      'GET /api/expenses?offset=50': () =>
+        Promise.resolve(
+          fail
+            ? { status: 500, body: { error: { code: 'X', message: 'Erro interno.' } } }
+            : page(50, 1),
+        ),
+    })
+    const user = userEvent.setup()
+    await user.click(await more())
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+    expect(screen.getAllByRole('listitem')).toHaveLength(50)
+    fail = false
+    await user.click(retry)
+    expect(await screen.findByText('Gasto 50')).toBeDefined()
+  })
+
+  it('remover um gasto depois do Ver mais mantém as páginas abertas', async () => {
+    vi.stubGlobal('confirm', () => true)
+    let removed = false
+    openApp('/gastos', {
+      'GET /api/expenses': page(0, 50),
+      'GET /api/expenses?offset=50': () => Promise.resolve(page(50, removed ? 1 : 2)),
+      'DELETE /api/expenses/n51': () => {
+        removed = true
+        return Promise.resolve({ status: 204 })
+      },
+    })
+    const user = userEvent.setup()
+    await user.click(await more())
+    const item = (await screen.findByText('Gasto 51')).closest('li')!
+    await user.click(within(item).getByRole('button', { name: 'Remover' }))
+    await waitFor(() => expect(screen.queryByText('Gasto 51')).toBeNull())
+    expect(screen.getByText('Gasto 50')).toBeDefined()
+  })
+
   it('lista vazia e falha ao carregar têm mensagem própria', async () => {
     openApp('/gastos', {})
     expect(await screen.findByText('Nenhum gasto ainda.')).toBeDefined()

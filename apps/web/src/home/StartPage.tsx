@@ -8,19 +8,24 @@ import { useMoney } from '../ui/hideValues.js'
 import { PaidBar } from '../ui/PaidBar.js'
 import { Status } from '../ui/Status.js'
 import { CardDeck } from './CardDeck.js'
+import { CardOrder } from './CardOrder.js'
 import { WeekChart } from './WeekChart.js'
 
 export function StartPage() {
   const money = useMoney()
   const overview = useFetch<Overview>('/api/overview')
   const [selected, setSelected] = useState(0)
+  const [ordering, setOrdering] = useState(false)
   const data = overview.data
   const card = data?.cards[selected]
   // Espera o resumo para saber o cartão; se ele falhar, mostra os gastos de todos.
   const expenses = useFetch<Expense[]>(
     data || overview.error ? `/api/expenses?limit=4${card ? `&cardId=${card.cardId}` : ''}` : null,
   )
-  const next = data?.cards.find((c) => c.missingCents > 0)
+  // Os cartões podem estar em outra ordem: o próximo a vencer é pela data.
+  const next = data?.cards
+    .filter((c) => c.missingCents > 0)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
 
   return (
     <>
@@ -43,8 +48,32 @@ export function StartPage() {
       )}
       <div className="columns">
         <div className="col">
-          {data && data.cards.length > 0 && (
-            <CardDeck cards={data.cards} selected={selected} onSelect={setSelected} />
+          {data && data.cards.length > 0 && !ordering && (
+            <>
+              <CardDeck
+                // Ordem nova: a rolagem recomeça do primeiro cartão.
+                key={data.cards.map((c) => c.cardId).join()}
+                cards={data.cards}
+                selected={selected}
+                onSelect={setSelected}
+              />
+              {data.cards.length > 1 && (
+                <button type="button" onClick={() => setOrdering(true)}>
+                  Ordenar cartões
+                </button>
+              )}
+            </>
+          )}
+          {data && ordering && (
+            <CardOrder
+              cards={data.cards}
+              onCancel={() => setOrdering(false)}
+              onSaved={() => {
+                setOrdering(false)
+                setSelected(0)
+                overview.reload()
+              }}
+            />
           )}
           {data && data.owed.debts.length > 0 && (
             <section className="card" aria-label="Quem te deve">
@@ -66,7 +95,7 @@ export function StartPage() {
                     </span>
                     <span>{money(debt.missingCents)}</span>
                     <Link
-                      to={`/faturas?cartao=${debt.cardId}&fatura=${debt.invoiceId}&responsavel=${debt.personId}`}
+                      to={`/faturas?fatura=${debt.invoiceId}&responsavel=${debt.personId}`}
                       aria-label={`Quitar ${debt.personName} no ${debt.cardName}`}
                     >
                       Quitar
