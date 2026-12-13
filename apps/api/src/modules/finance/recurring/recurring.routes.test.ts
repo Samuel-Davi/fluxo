@@ -99,6 +99,34 @@ describe('/api/recurring', () => {
     expect(list.map((e) => e.totalCents)).toEqual([3990, 3990, 4990])
   })
 
+  it('editar a data muda o próximo lançamento e o dia dos meses seguintes', async () => {
+    const { id } = (await create({ startDate: '2026-12-05' })).json<Rule>()
+    const move = (nextDate: string) =>
+      call('PUT', `/api/recurring/${id}`, { ...rule(), startDate: undefined, nextDate })
+
+    expect((await move('2026-12-11')).statusCode).toBe(400) // passado
+    expect((await move('2027-01-20')).json<Rule>()).toMatchObject({
+      nextDate: '2027-01-20',
+      dayOfMonth: 20,
+    })
+    on('2027-02-20')
+    expect(await dates()).toEqual(['2026-12-05', '2027-01-20', '2027-02-20'])
+
+    // Hoje: lança na hora e segue no mesmo dia do mês que vem.
+    on('2027-02-25')
+    expect((await move('2027-02-25')).json<Rule>()).toMatchObject({ nextDate: '2027-03-25' })
+    expect(await dates()).toContain('2027-02-25')
+  })
+
+  it('reenviar a mesma data não troca o dia 31 por 28', async () => {
+    const { id } = (await create({ startDate: '2026-12-31' })).json<Rule>()
+    on('2027-01-31')
+    expect(await rules()).toMatchObject([{ nextDate: '2027-02-28', dayOfMonth: 31 }])
+    const fields = { ...rule(), startDate: undefined, nextDate: '2027-02-28' }
+    const reply = await call('PUT', `/api/recurring/${id}`, fields)
+    expect(reply.json<Rule>()).toMatchObject({ nextDate: '2027-02-28', dayOfMonth: 31 })
+  })
+
   it('encerrar para de lançar e mantém o que já foi', async () => {
     const { id } = (await create({ startDate: '2026-12-05' })).json<Rule>()
     expect((await call('POST', `/api/recurring/${id}/end`)).statusCode).toBe(204)

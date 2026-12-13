@@ -22,7 +22,7 @@ _Todos os dados das capturas são fictícios._
 - **Fatura certa pela data da compra**, respeitando o dia de fechamento e o de vencimento de cada cartão. Se o banco muda as datas em um mês, dá para ajustar só aquela fatura.
 - **Parcelamento** sem perder centavo: o resto da divisão vai para a 1ª parcela e cada parcela cai na fatura seguinte.
 - **Divisão** de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim".
-- **Gastos constantes**: lançados a cada mês no dia certo, com edição dos próximos e encerramento.
+- **Gastos constantes**: lançados a cada mês no dia certo, com edição dos próximos (inclusive a data) e encerramento.
 - **Cofrinho da fatura**: quanto já está guardado, quanto falta, e o rendimento anotado no pagamento.
 - **Busca de gastos** por texto, cartão e período, sem ligar para acento.
 - **Ordem dos cartões** no Início escolhida por você, igual em todos os aparelhos.
