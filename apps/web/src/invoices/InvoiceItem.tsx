@@ -7,6 +7,7 @@ import { centsToInput, requireCents } from '../lib/money.js'
 import type { InvoiceDetail } from '../lib/types.js'
 import { useSubmit } from '../lib/useSubmit.js'
 import { useMoney } from '../ui/hideValues.js'
+import { RemoveButton } from '../ui/RemoveButton.js'
 
 type Props = {
   item: InvoiceDetail['items'][number]
@@ -64,6 +65,22 @@ export function InvoiceItem({ item, dueDate, onChanged, onUnchanged }: Props) {
               </button>
             )}
           </div>
+          {share.settlements.length > 0 && (
+            <ul className="deposits" aria-label={`Quitações de ${share.personName}`}>
+              {share.settlements.map((paid) => (
+                <li key={paid.id} className="row">
+                  <small>
+                    Quitado {money(paid.amountCents)} em {formatDate(paid.paidOn)}
+                  </small>
+                  <RemoveButton
+                    path={`/api/settlements/${paid.id}`}
+                    question={`Remover essa quitação de ${share.personName}? O valor volta a ficar em aberto.`}
+                    onRemoved={() => onChanged('Quitação removida.')}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
           {open === share.id && (
             <form
               onSubmit={(event) =>

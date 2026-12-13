@@ -26,7 +26,7 @@ _Todos os dados das capturas são fictícios._
 - **Cofrinho da fatura**: quanto já está guardado, quanto falta, e o rendimento anotado no pagamento.
 - **Busca de gastos** por texto, cartão e período, sem ligar para acento.
 - **Ordem dos cartões** no Início escolhida por você, igual em todos os aparelhos.
-- **Quem te deve**, com quitação parcial e atalho que abre a fatura já filtrada.
+- **Quem te deve**, com quitação parcial, que pode ser removida, e atalho que abre a fatura já filtrada.
 - **Alterar, remover e desfazer** a última ação, com registro de auditoria.
 - **Cartões e pessoas** cadastrados, editados e arquivados pela própria web.
 - **Entradas** (renda) e relatório de gastos por estabelecimento, categoria ou pessoa (o relatório ainda só na API).
@@ -114,7 +114,7 @@ Outros comandos: `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` e `p
 - Tarefas e projetos estão só no schema do banco.
 - A regra de fechamento da fatura foi conferida com uma fatura real só. A fatura de uma parcela pode ser mudada à mão.
 - Gastos constantes valem só para cartão, uma vez por mês, e são lançados quando o app é aberto.
-- Pagar a fatura quita a sua parte, e gasto com parte quitada não pode ser alterado nem removido sem desfazer.
+- Pagar a fatura quita a sua parte, e gasto com parte quitada não pode ser alterado nem removido antes de remover a quitação, em Faturas.
 - O rendimento do cofrinho é só anotado: o app não calcula nem estima.
 - Cartão ou pessoa arquivada não pode ser desarquivada.
 - Mudar os dias de um cartão atualiza só as faturas que ainda não fecharam, sem mover as compras já lançadas.

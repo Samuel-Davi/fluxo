@@ -622,6 +622,17 @@ section[aria-label='Cofrinho'] .actions {
   white-space: nowrap;
 }
 
+/* Quitações dentro de um item da fatura: uma linha simples, sem o cartão em volta. */
+.list .deposits {
+  margin: 0;
+}
+
+.list .deposits li {
+  display: flex;
+  padding: 0;
+  background: none;
+}
+
 .list small {
   color: var(--muted);
   font-size: 0.8125rem;

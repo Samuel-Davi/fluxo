@@ -26,7 +26,10 @@ const include = {
         orderBy: [{ person: { isSelf: 'desc' } }, { person: { name: 'asc' } }],
         include: {
           person: { select: { name: true, isSelf: true } },
-          settlements: { select: { amountCents: true } },
+          settlements: {
+            select: { id: true, amountCents: true, paidOn: true },
+            orderBy: [{ paidOn: 'asc' }, { createdAt: 'asc' }],
+          },
         },
       },
     },
@@ -91,6 +94,7 @@ function toInvoice(row: InvoiceRow, personId?: string) {
         amountCents: s.amountCents,
         paidCents,
         missingCents: s.amountCents - paidCents,
+        settlements: s.settlements.map((p) => ({ ...p, paidOn: toDateText(p.paidOn) })),
       }
     }),
   }))
@@ -305,4 +309,22 @@ export async function settleShareIn(
     action: 'create',
   })
   return { ...settlement, remainingCents: totals!.missingCents - input.amountCents }
+}
+
+/** A parte volta a ficar em aberto. Uma fatura já paga continua paga. */
+export function removeSettlement(prisma: PrismaClient, userId: string, id: string) {
+  return inUserTransaction(prisma, userId, async (tx) => {
+    const settlement = await tx.settlement.findFirst({
+      where: { id, share: { installment: { transaction: { userId, deletedAt: null } } } },
+    })
+    if (!settlement) throw notFound('Quitação não encontrada.')
+    await tx.settlement.delete({ where: { id } })
+    const { shareId, amountCents, paidOn, note } = settlement
+    await audit(tx, userId, {
+      entityType: 'Settlement',
+      entityId: id,
+      action: 'delete',
+      payload: { shareId, amountCents, paidOn: toDateText(paidOn), note },
+    })
+  })
 }
