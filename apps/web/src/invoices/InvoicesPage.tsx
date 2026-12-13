@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { formatDate } from '../lib/date.js'
 import type { Invoice, InvoiceDetail, Person } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
 import { useMoney } from '../ui/hideValues.js'
@@ -8,6 +7,7 @@ import { Status } from '../ui/Status.js'
 import { useUndo } from '../ui/useUndo.js'
 import { currentInvoice } from './current.js'
 import { FloatPanel } from './FloatPanel.js'
+import { InvoiceDates } from './InvoiceDates.js'
 import { InvoiceItem } from './InvoiceItem.js'
 import { InvoicePicker } from './InvoicePicker.js'
 
@@ -30,11 +30,15 @@ export function InvoicesPage() {
     invoices.reload()
     detail.reload()
   }
-  const undo = useUndo(reload)
+  const [undone, setUndone] = useState(0)
+  const undo = useUndo(() => {
+    setUndone((count) => count + 1)
+    reload()
+  })
   const money = useMoney()
 
   function written(text: string) {
-    // Paga, ela pode deixar de ser a atual: fixa a escolha.
+    // Paga ou com outras datas, ela pode deixar de ser a atual: fixa a escolha.
     if (detail.data) setInvoiceId(detail.data.id)
     reload()
     undo.written(text)
@@ -82,9 +86,13 @@ export function InvoicesPage() {
         )}
         {detail.data && (
           <>
-            <p className="muted">
-              Fecha {formatDate(detail.data.closingDate)} · vence {formatDate(detail.data.dueDate)}
-            </p>
+            <InvoiceDates
+              // Desfeito o ajuste, a lista de compras a mover deixa de valer.
+              key={`${detail.data.id}-${undone}`}
+              invoice={detail.data}
+              onChanged={written}
+              onUnchanged={undo.unchanged}
+            />
             <div className="totals" role="group" aria-label="Resumo">
               <span>
                 Total <strong>{money(detail.data.totalCents)}</strong>

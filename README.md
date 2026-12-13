@@ -19,7 +19,7 @@ _Todos os dados das capturas são fictícios._
 
 ## O que faz hoje
 
-- **Fatura certa pela data da compra**, respeitando o dia de fechamento e o de vencimento de cada cartão.
+- **Fatura certa pela data da compra**, respeitando o dia de fechamento e o de vencimento de cada cartão. Se o banco muda as datas em um mês, dá para ajustar só aquela fatura.
 - **Parcelamento** sem perder centavo: o resto da divisão vai para a 1ª parcela e cada parcela cai na fatura seguinte.
 - **Divisão** de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim".
 - **Gastos constantes**: lançados a cada mês no dia certo, com edição dos próximos e encerramento.
@@ -115,7 +115,7 @@ Outros comandos: `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` e `p
 - Pagar a fatura quita a sua parte, e gasto com parte quitada não pode ser alterado nem removido sem desfazer.
 - O rendimento do cofrinho é só anotado: o app não calcula nem estima.
 - Cartão ou pessoa arquivada não pode ser desarquivada.
-- Mudar os dias de um cartão não recalcula as faturas já criadas.
+- Mudar os dias de um cartão atualiza só as faturas que ainda não fecharam, sem mover as compras já lançadas.
 - Não há cadastro de usuário nem recuperação de senha.
 - Não funciona sem internet.
 - A API usa o plano gratuito do Render, que dorme: a primeira chamada pode levar cerca de um minuto.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allocateInvoice, closingDateFor } from './allocation.js'
+import { allocateInvoice, checkInvoiceDates, closingDateFor } from './allocation.js'
 
 describe('allocateInvoice', () => {
   it.each([
@@ -57,5 +57,60 @@ describe('closingDateFor', () => {
 
   it('devolve null quando a data não é um vencimento do cartão', () => {
     expect(closingDateFor('2027-01-11', 3, 10)).toBeNull()
+  })
+})
+
+// Datas reais de um banco que não fecha sempre no mesmo dia (cartão previsto: fecha 18, vence 1).
+const dates = (closingDate: string, dueDate: string) => ({ closingDate, dueDate })
+const december = dates('2026-11-20', '2026-12-02')
+const january = dates('2026-12-23', '2027-01-04')
+
+describe('allocateInvoice com as datas reais das faturas', () => {
+  const known = [january, december]
+  it.each([
+    ['véspera do fechamento real', '2026-11-19', december],
+    ['no dia do fechamento real', '2026-11-20', january],
+    ['depois do dia previsto, antes do real', '2026-12-22', january],
+    ['no fechamento real, vai à próxima prevista', '2026-12-23', dates('2027-01-18', '2027-02-01')],
+    ['mês sem fatura usa a previsão', '2026-10-17', dates('2026-10-18', '2026-11-01')],
+  ])('%s', (_, purchaseDate, expected) => {
+    expect(allocateInvoice(purchaseDate, 18, 1, 0, known)).toEqual(expected)
+  })
+
+  it('fechamento real antes do previsto adianta a compra para a fatura seguinte', () => {
+    const early = dates('2026-12-15', '2026-12-28')
+    expect(allocateInvoice('2026-12-16', 18, 28, 0, [early]).dueDate).toBe('2027-01-28')
+  })
+
+  it('parcelas: uma fatura por mês, real ou prevista', () => {
+    const dues = [0, 1, 2, 3].map((i) => allocateInvoice('2026-11-19', 18, 1, i, known).dueDate)
+    expect(dues).toEqual(['2026-12-02', '2027-01-04', '2027-02-01', '2027-03-01'])
+  })
+})
+
+describe('checkInvoiceDates', () => {
+  const forecast = dates('2026-12-18', '2027-01-01')
+  const others = [december, dates('2027-01-18', '2027-02-01')]
+  const check = (closing: string, due: string) => () =>
+    checkInvoiceDates(dates(closing, due), forecast, others)
+
+  it('aceita datas reais dentro do mesmo mês de vencimento', () => {
+    expect(check('2026-12-23', '2027-01-04')).not.toThrow()
+  })
+
+  it.each([
+    ['fechamento depois do vencimento', '2027-01-05', '2027-01-04', /antes do vencimento/],
+    ['vencimento em outro mês', '2026-12-23', '2027-02-04', /01\/2027/],
+    ['fechamento longe do vencimento', '2026-11-25', '2027-01-04', /mês do vencimento/],
+    ['fechamento da fatura seguinte', '2027-01-18', '2027-01-20', /18\/01\/2027/],
+  ])('recusa %s', (_, closing, due, message) => {
+    expect(check(closing, due)).toThrow(message)
+  })
+
+  it('recusa fechamento que não passa do da fatura anterior', () => {
+    const late = dates('2026-12-10', '2026-12-20')
+    expect(() => checkInvoiceDates(dates('2026-12-10', '2027-01-04'), forecast, [late])).toThrow(
+      /10\/12\/2026/,
+    )
   })
 })

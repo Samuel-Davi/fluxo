@@ -9,13 +9,18 @@ import {
   invoiceDetailResponse,
   invoiceResponse,
   listInvoicesQuery,
+  reallocateExpensesInput,
+  reallocateExpensesResponse,
   settlementResponse,
   updateInstallmentInput,
+  updateInvoiceDatesInput,
+  updateInvoiceDatesResponse,
 } from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { launchOnRead } from '../recurring/launch.hook.js'
 import { toDateText } from '../write.js'
+import { reallocateExpenses, updateInvoiceDates } from './dates.repository.js'
 import { addDeposit, payInvoice, removeDeposit } from './float.repository.js'
 import { getInvoice, listInvoices, moveInstallment, settleShare } from './invoices.repository.js'
 
@@ -50,6 +55,38 @@ export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
       },
     },
     (request) => getInvoice(app.prisma, request.user.id, request.params.id, request.query.personId),
+  )
+
+  app.patch(
+    '/invoices/:id',
+    {
+      schema: {
+        tags,
+        summary: 'Ajusta o fechamento e o vencimento às datas do banco',
+        description: 'Devolve as compras que, pela data, são de outra fatura.',
+        params: idParams,
+        body: updateInvoiceDatesInput,
+        response: { 200: updateInvoiceDatesResponse },
+      },
+    },
+    (request) => updateInvoiceDates(app.prisma, request.user.id, request.params.id, request.body),
+  )
+
+  app.post(
+    '/invoices/:id/reallocate',
+    {
+      schema: {
+        tags,
+        summary: 'Leva gastos do cartão para as faturas certas pelas datas atuais',
+        params: idParams,
+        body: reallocateExpensesInput,
+        response: { 200: reallocateExpensesResponse },
+      },
+    },
+    (request) => {
+      const { user, params, body } = request
+      return reallocateExpenses(app.prisma, user.id, params.id, body.expenseIds)
+    },
   )
 
   app.patch(

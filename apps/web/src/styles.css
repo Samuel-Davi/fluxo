@@ -516,6 +516,10 @@ section[aria-label='Cofrinho'] .actions {
   font-size: 0.875rem;
 }
 
+.deposits li + li {
+  margin-top: 0.5rem;
+}
+
 /* ---------- linha do tempo ---------- */
 
 .box > .actions {
@@ -955,7 +959,12 @@ legend {
   font-size: 1rem;
 }
 
+.check small {
+  display: block;
+}
+
 .check input {
+  flex: none;
   width: 1.35rem;
   min-height: 1.35rem;
   accent-color: var(--brand);

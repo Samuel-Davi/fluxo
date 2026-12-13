@@ -6,6 +6,7 @@ import { floatOf } from '../domain/float.js'
 import { summarize } from '../domain/summary.js'
 import { notFound, today } from '../refs.js'
 import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.js'
+import { invoicesOfCard, type CardDays } from './allocate.js'
 
 const live = { transaction: { deletedAt: null } } satisfies Prisma.InstallmentWhereInput
 
@@ -218,12 +219,7 @@ export async function getInvoice(
   return toInvoice(row, personId)
 }
 
-async function targetInvoice(
-  tx: Tx,
-  userId: string,
-  card: { id: string; closingDay: number; dueDay: number },
-  dueDate: string,
-) {
+async function targetInvoice(tx: Tx, userId: string, card: CardDays, dueDate: string) {
   const key = { cardId_dueDate: { cardId: card.id, dueDate: toDate(dueDate) } }
   const existing = await tx.invoice.findUnique({ where: key })
   if (existing) return existing
@@ -231,6 +227,11 @@ async function targetInvoice(
   if (!closingDate) {
     throw new AppError(400, 'INVALID_DUE_DATE', 'Essa data não é um vencimento do cartão.')
   }
+  // O mês já tem fatura, com a data que o banco informou: é ela, não uma segunda.
+  const sameMonth = (await invoicesOfCard(tx, userId, card.id)).find(
+    (invoice) => invoice.dueDate.slice(0, 7) === dueDate.slice(0, 7),
+  )
+  if (sameMonth) return tx.invoice.findUniqueOrThrow({ where: { id: sameMonth.id } })
   return tx.invoice.create({
     data: {
       userId,

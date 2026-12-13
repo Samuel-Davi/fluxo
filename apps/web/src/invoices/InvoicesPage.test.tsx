@@ -168,6 +168,80 @@ describe('faturas', () => {
     })
   })
 
+  describe('ajuste das datas', () => {
+    const toMove = [
+      {
+        expenseId: 'e9',
+        description: 'Padaria',
+        purchaseDate: '2020-01-05',
+        totalCents: 1200,
+        currentDueDate: '2020-02-02',
+        dueDate: '2020-01-12',
+      },
+      {
+        expenseId: 'e8',
+        description: 'Farmácia',
+        purchaseDate: '2020-01-06',
+        totalCents: 900,
+        currentDueDate: '2020-02-02',
+        dueDate: '2020-01-12',
+      },
+    ]
+    async function save(reply: object) {
+      const app = openApp('/faturas?fatura=old', {
+        ...routes,
+        'PATCH /api/invoices/old': { status: 200, body: reply },
+        'POST /api/invoices/old/reallocate': { status: 200, body: { moved: 1 } },
+        'POST /api/undo': { status: 200, body: {} },
+      })
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: 'Ajustar datas' }))
+      const due = screen.getByLabelText<HTMLInputElement>('Vencimento')
+      expect(due.value).toBe('2020-01-10')
+      await user.clear(due)
+      await user.type(due, '2020-01-12')
+      await user.click(screen.getByRole('button', { name: 'Salvar datas' }))
+      return { ...app, user }
+    }
+    const moving = { name: 'Compras para conferir' }
+
+    it('salva, avisa e move só as compras marcadas', async () => {
+      const { writes, user } = await save({ changed: true, toMove })
+      const region = await screen.findByRole('region', moving)
+      expect(region.textContent).toContain('Padaria')
+      expect(document.activeElement).toBe(region)
+      expect(screen.getByText('Datas ajustadas. 2 compras para conferir.')).toBeDefined()
+      expect(writes[0]!.body).toEqual({ closingDate: '2026-12-03', dueDate: '2020-01-12' })
+
+      await user.click(screen.getByRole('checkbox', { name: /Farmácia/ }))
+      await user.click(screen.getByRole('button', { name: 'Mover' }))
+      expect(await screen.findByText('Compra movida.')).toBeDefined()
+      expect(writes[1]!.body).toEqual({ expenseIds: ['e9'] })
+      expect(screen.queryByRole('region', moving)).toBeNull()
+    })
+
+    it('desfazer o ajuste tira a pergunta', async () => {
+      const { writes, user } = await save({ changed: true, toMove })
+      await screen.findByRole('region', moving)
+      await user.click(screen.getByRole('button', { name: 'Desfazer' }))
+      await waitFor(() => expect(screen.queryByRole('region', moving)).toBeNull())
+      expect(writes.map((write) => write.path)).toEqual(['/api/invoices/old', '/api/undo'])
+    })
+
+    it('salvar as mesmas datas traz a lista de volta, sem Desfazer', async () => {
+      await save({ changed: false, toMove })
+      expect(await screen.findByRole('region', moving)).toBeDefined()
+      expect(screen.getByText('2 compras para conferir.')).toBeDefined()
+      expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+    })
+
+    it('as mesmas datas não oferecem Desfazer', async () => {
+      await save({ changed: false, toMove: [] })
+      expect(await screen.findByText('A fatura já tinha essas datas.')).toBeDefined()
+      expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+    })
+  })
+
   it('quita com o valor que falta já preenchido', async () => {
     const { writes } = openApp('/faturas', {
       ...routes,

@@ -1,5 +1,6 @@
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
+import { syncDueDates } from '../invoices/dates.repository.js'
 import { restoreSnapshot, type Snapshot } from '../transactions/snapshot.js'
 import { audit, inUserTransaction, toDate, type AuditEntry, type Tx } from '../write.js'
 
@@ -10,16 +11,39 @@ type Undoable = {
   entityId: string
 }
 
+type InvoicePayload =
+  | { settlementIds: string[] }
+  | { dates: { closingDate: string; dueDate: string } }
+  | { installments: { id: string; invoiceId: string | null; dueDate: string }[] }
+
+async function revertInvoice(tx: Tx, id: string, before: InvoicePayload) {
+  if ('dates' in before) {
+    const { closingDate, dueDate } = before.dates
+    await tx.invoice.update({
+      where: { id },
+      data: { closingDate: toDate(closingDate), dueDate: toDate(dueDate) },
+    })
+  } else if ('installments' in before) {
+    for (const { id: installmentId, invoiceId, dueDate } of before.installments) {
+      await tx.installment.update({
+        where: { id: installmentId },
+        data: { invoiceId, dueDate: toDate(dueDate) },
+      })
+    }
+  } else {
+    // Pagamento da fatura: saem as quitações que ele criou e ela volta a aberta.
+    await tx.settlement.deleteMany({ where: { id: { in: before.settlementIds } } })
+    await tx.invoice.update({
+      where: { id },
+      data: { status: 'OPEN', paidAt: null, yieldCents: null },
+    })
+  }
+}
+
 async function revert(tx: Tx, { action, entityType, entityId }: Undoable, payload: unknown) {
   // Quitação só nasce; parcela só é ajustada; gasto e entrada são criados, alterados ou removidos.
   if (entityType === 'Invoice') {
-    // Pagamento da fatura: saem as quitações que ele criou e ela volta a aberta.
-    const { settlementIds } = payload as { settlementIds: string[] }
-    await tx.settlement.deleteMany({ where: { id: { in: settlementIds } } })
-    await tx.invoice.update({
-      where: { id: entityId },
-      data: { status: 'OPEN', paidAt: null, yieldCents: null },
-    })
+    await revertInvoice(tx, entityId, payload as InvoicePayload)
   } else if (entityType === 'FloatDeposit') {
     if (action === 'create') {
       await tx.floatDeposit.delete({ where: { id: entityId } })
@@ -83,6 +107,8 @@ export function undoLast(prisma: PrismaClient, userId: string) {
       entityId: last.entityId,
     }
     await revert(tx, entry, last.payload)
+    // O estado guardado pode ter um vencimento que a fatura já não tem.
+    await syncDueDates(tx, userId)
     await tx.auditLog.update({ where: { id: last.id }, data: { undoneAt: new Date() } })
     const log: AuditEntry = { ...entry, action: 'undo', payload: { auditLogId: last.id } }
     await audit(tx, userId, log)
