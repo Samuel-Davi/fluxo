@@ -70,6 +70,24 @@ describe('gastos constantes', () => {
     })
   })
 
+  it('edita a data do próximo lançamento', async () => {
+    const user = userEvent.setup()
+    const { writes } = openApp('/gastos', {
+      ...rules,
+      'PUT /api/recurring/r1': { status: 200, body: rule },
+    })
+    const list = await constants()
+    await user.click(within(list).getByRole('button', { name: 'Editar' }))
+    const date = within(list).getByLabelText<HTMLInputElement>('Próximo lançamento')
+    expect(date.value).toBe('2027-01-05')
+    await user.clear(date)
+    await user.type(date, '2027-01-20')
+    await user.click(within(list).getByRole('button', { name: 'Salvar' }))
+
+    expect(await screen.findByText('Próximos lançamentos alterados.')).toBeDefined()
+    expect(writes[0]!.body).toMatchObject({ nextDate: '2027-01-20' })
+  })
+
   it('encerra depois de confirmar', async () => {
     const user = userEvent.setup()
     vi.spyOn(window, 'confirm').mockReturnValue(true)

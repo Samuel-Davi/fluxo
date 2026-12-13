@@ -50,8 +50,13 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
         ...(split && { split }),
       }
       const date = data.get('purchaseDate')
-      if (rule) await api.fetch(`/api/recurring/${rule.id}`, send('PUT', fields))
-      else if (repeat)
+      if (rule) {
+        const moved = date !== rule.nextDate
+        await api.fetch(
+          `/api/recurring/${rule.id}`,
+          send('PUT', { ...fields, ...(moved && { nextDate: date }) }),
+        )
+      } else if (repeat)
         await api.fetch('/api/recurring', send('POST', { ...fields, startDate: date }))
       else
         await api.fetch(
@@ -103,16 +108,17 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
           Repete todo mês
         </label>
       )}
-      {!rule && (
-        <label>
-          Data
-          <input
-            name="purchaseDate"
-            type="date"
-            defaultValue={expense?.purchaseDate ?? todayLocal()}
-            required
-          />
-        </label>
+      <label>
+        {rule ? 'Próximo lançamento' : 'Data'}
+        <input
+          name="purchaseDate"
+          type="date"
+          defaultValue={rule?.nextDate ?? expense?.purchaseDate ?? todayLocal()}
+          required
+        />
+      </label>
+      {rule && (
+        <p className="muted">Os meses seguintes usam o mesmo dia. O que já foi lançado não muda.</p>
       )}
       {!recurring && (
         <div className="stepper">

@@ -1,6 +1,7 @@
 import {
-  updateRecurringInput,
+  recurringTemplate,
   type CreateRecurringInput,
+  type RecurringTemplate,
   type UpdateRecurringInput,
 } from '@fluxo/shared'
 import type { PrismaClient, RecurringRule } from '../../../generated/prisma/client.js'
@@ -16,9 +17,9 @@ import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.
 const MAX_MONTHS_BACK = 24
 
 // O template é Json no banco: passa pelo schema sempre que volta.
-const templateOf = (rule: RecurringRule) => updateRecurringInput.parse(rule.template)
+const templateOf = (rule: RecurringRule) => recurringTemplate.parse(rule.template)
 
-async function totalsOf(tx: Tx, userId: string, { totalCents, split }: UpdateRecurringInput) {
+async function totalsOf(tx: Tx, userId: string, { totalCents, split }: RecurringTemplate) {
   const onlyMe = async () => ({
     mode: 'equal' as const,
     personIds: [await selfPersonId(tx, userId)],
@@ -142,18 +143,37 @@ export function updateRule(
   input: UpdateRecurringInput,
 ) {
   return inUserTransaction(prisma, userId, async (tx) => {
+    const { nextDate, ...template } = input
+    const day = await today(tx, userId)
     await findRule(tx, userId, id)
-    await launchIn(tx, userId, await today(tx, userId))
+    await launchIn(tx, userId, day)
     const rule = await findRule(tx, userId, id)
-    const { split: before } = templateOf(rule)
-    await ownedCard(tx, userId, input.cardId)
-    await assertCategory(tx, userId, input.categoryId, 'EXPENSE')
-    if (input.split) {
-      const already = new Set(before ? personIdsOf(before) : [])
-      await assertPeople(tx, userId, personIdsOf(input.split), already)
+    // Mesma data: não mexe no dia. Regra do dia 31 com próximo em 28/02 continua no dia 31.
+    const moved = nextDate !== undefined && nextDate !== toDateText(rule.nextDate)
+    if (moved && nextDate < day) {
+      throw new AppError(
+        400,
+        'INVALID_NEXT_DATE',
+        'O próximo lançamento não pode ficar no passado.',
+      )
     }
-    await totalsOf(tx, userId, input)
-    const saved = await tx.recurringRule.update({ where: { id }, data: { template: input } })
+    const { split: before } = templateOf(rule)
+    await ownedCard(tx, userId, template.cardId)
+    await assertCategory(tx, userId, template.categoryId, 'EXPENSE')
+    if (template.split) {
+      const already = new Set(before ? personIdsOf(before) : [])
+      await assertPeople(tx, userId, personIdsOf(template.split), already)
+    }
+    await totalsOf(tx, userId, template)
+    await tx.recurringRule.update({
+      where: { id },
+      data: {
+        template,
+        ...(moved && { nextDate: toDate(nextDate), dayOfMonth: Number(nextDate.slice(8)) }),
+      },
+    })
+    if (moved) await launchIn(tx, userId, day) // a data nova pode ser hoje
+    const saved = await findRule(tx, userId, id)
     return (await toResponses(tx, userId, [saved]))[0]!
   })
 }
