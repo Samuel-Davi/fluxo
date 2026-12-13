@@ -66,7 +66,7 @@ export function StartPage() {
                     </span>
                     <span>{money(debt.missingCents)}</span>
                     <Link
-                      to={`/faturas?cartao=${debt.cardId}&fatura=${debt.invoiceId}&responsavel=${debt.personId}`}
+                      to={`/faturas?fatura=${debt.invoiceId}&responsavel=${debt.personId}`}
                       aria-label={`Quitar ${debt.personName} no ${debt.cardName}`}
                     >
                       Quitar

@@ -47,7 +47,7 @@ describe('início', () => {
     openApp('/', home)
     const owed = within(await screen.findByRole('region', { name: 'Quem te deve' }))
     const settle = owed.getByRole('link', { name: 'Quitar Ana no PicPay' })
-    expect(settle.getAttribute('href')).toBe('/faturas?cartao=c2&fatura=i2&responsavel=p2')
+    expect(settle.getAttribute('href')).toBe('/faturas?fatura=i2&responsavel=p2')
     expect(owed.getByRole('listitem').textContent).toContain('25,00')
   })
 

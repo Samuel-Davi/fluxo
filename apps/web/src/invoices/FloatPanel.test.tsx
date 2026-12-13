@@ -95,7 +95,7 @@ describe('cofrinho da fatura', () => {
     await screen.findByText('Fatura paga.')
     await waitFor(() => expect(paid).toBe(true))
     await new Promise((done) => setTimeout(done, 50)) // a lista recarregada chega
-    expect(screen.getByLabelText<HTMLSelectElement>('Fatura').value).toBe('f1')
+    expect(screen.getByText('Janeiro de 2999')).toBeDefined()
   })
 
   it('fatura paga mostra a data e o rendimento, sem botões', async () => {

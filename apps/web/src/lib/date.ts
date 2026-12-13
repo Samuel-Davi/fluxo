@@ -10,3 +10,15 @@ export function formatDate(isoDate: string): string {
   const [year, month, day] = isoDate.split('-')
   return `${day}/${month}/${year}`
 }
+
+const MONTHS =
+  'Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubro Novembro Dezembro'.split(
+    ' ',
+  )
+
+// 'YYYY-MM-DD' -> 'YYYY-MM'
+export const monthOf = (isoDate: string) => isoDate.slice(0, 7)
+
+// 'YYYY-MM' -> 'Janeiro de YYYY'
+export const formatMonth = (month: string) =>
+  `${MONTHS[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`

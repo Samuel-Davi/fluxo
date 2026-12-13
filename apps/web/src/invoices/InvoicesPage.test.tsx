@@ -61,6 +61,10 @@ const routes = {
   'GET /api/invoices/n1?personId=p2': detail('n1'),
 }
 
+const picker = () => screen.findByRole('group', { name: 'Fatura' })
+const chosen = async () =>
+  within(await picker()).getByRole('button', { pressed: true }).textContent ?? ''
+
 afterEach(() => vi.unstubAllGlobals())
 
 describe('faturas', () => {
@@ -77,14 +81,15 @@ describe('faturas', () => {
   it('com ?fatura= no endereço, abre aquela fatura', async () => {
     const { calls } = openApp('/faturas?fatura=n1', routes)
     await waitFor(() => expect(calls).toContain('/api/invoices/n1'))
-    expect(screen.getByLabelText<HTMLSelectElement>('Fatura').value).toBe('n1')
+    expect(await chosen()).toContain('Nubank')
+    expect(screen.getByText('Fevereiro de 2020')).toBeDefined()
   })
 
-  it('vindo de uma dívida, já filtra cartão, fatura e responsável', async () => {
-    const { calls } = openApp('/faturas?cartao=c2&fatura=n1&responsavel=p2', routes)
+  it('vindo de uma dívida, já abre a fatura e filtra o responsável', async () => {
+    const { calls } = openApp('/faturas?fatura=n1&responsavel=p2', routes)
     await waitFor(() => expect(calls).toContain('/api/invoices/n1?personId=p2'))
-    const value = (label: string) => screen.getByLabelText<HTMLSelectElement>(label).value
-    expect([value('Cartão'), value('Fatura'), value('Responsável')]).toEqual(['c2', 'n1', 'p2'])
+    expect(await chosen()).toContain('Nubank')
+    expect(screen.getByLabelText<HTMLSelectElement>('Responsável').value).toBe('p2')
   })
 
   it('sem faturas, avisa', async () => {
@@ -92,15 +97,75 @@ describe('faturas', () => {
     expect(await screen.findByText('Nenhuma fatura ainda.')).toBeDefined()
   })
 
-  it('filtra por cartão e por responsável', async () => {
+  it('filtra por responsável e mantém o filtro ao trocar de mês', async () => {
     const { calls } = openApp('/faturas', routes)
     const user = userEvent.setup()
     await screen.findByText('Geladeira')
 
     await user.selectOptions(screen.getByLabelText('Responsável'), 'p2')
     await waitFor(() => expect(calls).toContain('/api/invoices/old?personId=p2'))
-    await user.selectOptions(screen.getByLabelText('Cartão'), 'c2')
+    await user.click(screen.getByRole('button', { name: 'Próximo mês' }))
     await waitFor(() => expect(calls).toContain('/api/invoices/n1?personId=p2'))
+  })
+
+  describe('escolha por mês', () => {
+    const months = {
+      'GET /api/invoices': {
+        status: 200,
+        body: [
+          invoice('bb5', '2999-05-10'),
+          invoice('bb2', '2999-02-10'),
+          { ...invoice('nu1', '2999-01-20', 'c2', 'Nubank'), paidOn: '2998-12-30' },
+          invoice('bb1', '2999-01-10'),
+        ],
+      },
+      ...Object.fromEntries(
+        ['bb5', 'bb2', 'nu1', 'bb1'].map((id) => [`GET /api/invoices/${id}`, detail(id)]),
+      ),
+    }
+    const step = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+
+    it('mostra só as faturas do mês, com a soma e a situação de cada uma', async () => {
+      openApp('/faturas', months)
+      const group = await picker()
+      const rows = within(group).getAllByRole('button')
+      const cards = rows.filter((row) => row.hasAttribute('aria-pressed'))
+      expect(cards.map((row) => row.textContent)).toEqual([
+        expect.stringMatching(/BB.*vence 10\/01.*30,00/),
+        expect.stringMatching(/Nubank.*paga.*30,00/),
+      ])
+      expect(group.textContent).toContain('Janeiro de 2999')
+      expect(group.textContent).toMatch(/2 faturas · R\$\s60,00/)
+      expect(step('Mês anterior').disabled).toBe(true)
+    })
+
+    it('as setas pulam os meses sem fatura e mantêm o cartão', async () => {
+      const { calls } = openApp('/faturas', months)
+      const user = userEvent.setup()
+      await picker()
+      await user.click(step('Próximo mês'))
+      await waitFor(() => expect(calls).toContain('/api/invoices/bb2'))
+      await user.click(step('Próximo mês'))
+      expect(screen.getByText('Maio de 2999')).toBeDefined()
+      expect(step('Próximo mês').disabled).toBe(true)
+      await user.click(step('Mês anterior'))
+      await user.click(step('Mês anterior'))
+      expect(await chosen()).toContain('BB')
+    })
+
+    it('sem fatura do cartão no mês, abre a primeira; e dá para voltar à atual', async () => {
+      openApp('/faturas', months)
+      const user = userEvent.setup()
+      await user.click(within(await picker()).getByRole('button', { name: /Nubank/ }))
+      expect(await chosen()).toContain('Nubank')
+      expect(screen.queryByRole('button', { name: 'Voltar para a atual' })).toBeNull()
+
+      await user.click(step('Próximo mês'))
+      expect(await chosen()).toContain('BB')
+      await user.click(step('Voltar para a atual'))
+      expect(screen.getByText('Janeiro de 2999')).toBeDefined()
+      expect(await chosen()).toContain('BB')
+    })
   })
 
   it('quita com o valor que falta já preenchido', async () => {
