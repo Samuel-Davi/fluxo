@@ -119,21 +119,23 @@ export async function insertExpense(tx: Tx, userId: string, expense: NewExpense)
   return id
 }
 
-export function createExpense(prisma: PrismaClient, userId: string, input: CreateExpenseInput) {
-  return inUserTransaction(prisma, userId, async (tx) => {
-    const { cardId, split, totalCents, categoryId } = input
-    const card = await ownedCard(tx, userId, cardId)
-    await assertCategory(tx, userId, categoryId, 'EXPENSE')
-    if (split) await assertPeople(tx, userId, personIdsOf(split))
-    const totals = splitTotal(
-      totalCents,
-      split ?? { mode: 'equal', personIds: [await selfPersonId(tx, userId)] },
-    )
-    const purchaseDate = input.purchaseDate ?? (await today(tx, userId))
-    const id = await insertExpense(tx, userId, { ...input, card, purchaseDate, totals })
-    await audit(tx, userId, { entityType: 'Transaction', entityId: id, action: 'create' })
-    return findExpense(tx, userId, id)
-  })
+export const createExpense = (prisma: PrismaClient, userId: string, input: CreateExpenseInput) =>
+  inUserTransaction(prisma, userId, (tx) => createExpenseIn(tx, userId, input))
+
+/** O mesmo, dentro de uma transação que já existe (usar só dentro de `inUserTransaction`). */
+export async function createExpenseIn(tx: Tx, userId: string, input: CreateExpenseInput) {
+  const { cardId, split, totalCents, categoryId } = input
+  const card = await ownedCard(tx, userId, cardId)
+  await assertCategory(tx, userId, categoryId, 'EXPENSE')
+  if (split) await assertPeople(tx, userId, personIdsOf(split))
+  const totals = splitTotal(
+    totalCents,
+    split ?? { mode: 'equal', personIds: [await selfPersonId(tx, userId)] },
+  )
+  const purchaseDate = input.purchaseDate ?? (await today(tx, userId))
+  const id = await insertExpense(tx, userId, { ...input, card, purchaseDate, totals })
+  await audit(tx, userId, { entityType: 'Transaction', entityId: id, action: 'create' })
+  return findExpense(tx, userId, id)
 }
 
 // Parte de cada pessoa no gasto como está gravado.

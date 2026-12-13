@@ -266,38 +266,42 @@ export function moveInstallment(prisma: PrismaClient, userId: string, id: string
   })
 }
 
-export function settleShare(
+export const settleShare = (
   prisma: PrismaClient,
   userId: string,
   shareId: string,
   input: CreateSettlementInput,
-) {
-  return inUserTransaction(prisma, userId, async (tx) => {
-    const share = await tx.share.findFirst({
-      where: { id: shareId, installment: { transaction: { userId, deletedAt: null } } },
-      include: { settlements: { select: { amountCents: true } } },
-    })
-    if (!share) throw notFound('Parte não encontrada.')
-    const [totals] = summarize([
-      { ...share, paidCents: paidOf(share.settlements) },
-    ]).byPerson.values()
-    if (input.amountCents > totals!.missingCents) {
-      throw new AppError(409, 'EXCEEDS_REMAINING', 'O valor passa do que falta pagar.')
-    }
+) => inUserTransaction(prisma, userId, (tx) => settleShareIn(tx, userId, shareId, input))
 
-    const settlement = await tx.settlement.create({
-      data: {
-        shareId,
-        amountCents: input.amountCents,
-        paidOn: toDate(input.paidOn ?? (await today(tx, userId))),
-        note: input.note || null,
-      },
-    })
-    await audit(tx, userId, {
-      entityType: 'Settlement',
-      entityId: settlement.id,
-      action: 'create',
-    })
-    return { ...settlement, remainingCents: totals!.missingCents - input.amountCents }
+/** O mesmo, dentro de uma transação que já existe (usar só dentro de `inUserTransaction`). */
+export async function settleShareIn(
+  tx: Tx,
+  userId: string,
+  shareId: string,
+  input: CreateSettlementInput,
+) {
+  const share = await tx.share.findFirst({
+    where: { id: shareId, installment: { transaction: { userId, deletedAt: null } } },
+    include: { settlements: { select: { amountCents: true } } },
   })
+  if (!share) throw notFound('Parte não encontrada.')
+  const [totals] = summarize([{ ...share, paidCents: paidOf(share.settlements) }]).byPerson.values()
+  if (input.amountCents > totals!.missingCents) {
+    throw new AppError(409, 'EXCEEDS_REMAINING', 'O valor passa do que falta pagar.')
+  }
+
+  const settlement = await tx.settlement.create({
+    data: {
+      shareId,
+      amountCents: input.amountCents,
+      paidOn: toDate(input.paidOn ?? (await today(tx, userId))),
+      note: input.note || null,
+    },
+  })
+  await audit(tx, userId, {
+    entityType: 'Settlement',
+    entityId: settlement.id,
+    action: 'create',
+  })
+  return { ...settlement, remainingCents: totals!.missingCents - input.amountCents }
 }

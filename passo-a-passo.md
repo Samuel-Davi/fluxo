@@ -61,16 +61,16 @@ Antes (até 01/12/2026): fases da IA paga dentro da API. A ordem mudou com os AD
 - [ ] **2.10 VOCÊ — Tools de voz restantes.** `get_invoice_summary`, `list_expenses`, `settle_share`, `undo_last`. Teste números falados ("dez e noventa e oito"). _Pronto:_ "quanto falta na fatura de novembro do BB?" responde certo com o seed.
 - [ ] **R3 VOCÊ — Comando na web.** Campo de comando, cartão Confirmar/Cancelar e formulário preenchido quando a regra não entende. _Pronto:_ a frase de referência grava o gasto pelo celular após confirmar.
 
-## Fase 5 — Integração com o `jarvis-claps`
+## Fase 5 — Demonstração com LLM (dados fictícios)
+
+- [ ] **1.1 VOCÊ — Chamar o LLM (só demonstração, dados fictícios).** `POST /agent/command` usando `@anthropic-ai/sdk`, sem tools; system prompt do Jarvis; chave em env. _Estudar:_ Messages API, system prompt, `max_tokens`, erros e timeout. _Pronto:_ um curl com "oi" devolve resposta do Jarvis em 1–2 frases.
+- [ ] **1.2 VOCÊ — Tool use com uma tool.** `create_card_expense`, por enquanto só devolvendo os argumentos. Converta o schema zod em JSON Schema e escreva o loop: resposta com `stop_reason: "tool_use"` → executar → devolver `tool_result` → resposta final, com limite de iterações. _Pronto:_ "gasto de 10,98 no BB" devolve os campos extraídos.
+
+## Fase 6 — Integração com o `jarvis-claps`
 
 - [ ] **R4 CC — Token do Jarvis.** Criar e revogar `ApiToken` com os escopos do ADR 0008 (migration do enum) e `GET /assistant/tools`.
 - [ ] **R5 VOCÊ — `POST /agent/actions`** com autorização por escopo e os mesmos estados do `/agent/command`. _Pronto:_ testes de escopo em cada ferramenta.
 - [ ] **R6 VOCÊ — Adaptador no `jarvis-claps`.** Skill de finanças, modelo local quando a regra não entende, turno financeiro sem Gemini, fora do histórico e do log; Fish Audio com reserva no Piper. _Pronto:_ consultar, adicionar, alterar e remover por voz; vídeo de 30 segundos.
-
-## Fase 6 — Demonstração com LLM (dados fictícios)
-
-- [ ] **1.1 VOCÊ — Chamar o LLM (só demonstração, dados fictícios).** `POST /agent/command` usando `@anthropic-ai/sdk`, sem tools; system prompt do Jarvis; chave em env. _Estudar:_ Messages API, system prompt, `max_tokens`, erros e timeout. _Pronto:_ um curl com "oi" devolve resposta do Jarvis em 1–2 frases.
-- [ ] **1.2 VOCÊ — Tool use com uma tool.** `create_card_expense`, por enquanto só devolvendo os argumentos. Converta o schema zod em JSON Schema e escreva o loop: resposta com `stop_reason: "tool_use"` → executar → devolver `tool_result` → resposta final, com limite de iterações. _Pronto:_ "gasto de 10,98 no BB" devolve os campos extraídos.
 
 ## Depois
 

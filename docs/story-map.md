@@ -18,6 +18,8 @@ Entrar → Registrar gasto → Acompanhar faturas → Consultar → Planejar tar
 
 Ordem desde 01/12/2026 (ADRs 0007 e 0008). As fatias antigas, com a IA paga dentro da API (antiga Fatia 2) e o celular híbrido (antiga Fatia 6), deixaram de valer. Detalhes em `docs/superpowers/specs/2026-12-01-integracao-jarvis-claps-design.md`.
 
+Em 12/12/2026, a demonstração com LLM passou à frente do `jarvis-claps`: quem avalia o portfólio consegue testar um link, mas não a voz no PC.
+
 ## Fase 0: decisões e base (~15–20 h)
 
 - ADRs 0001 a 0008, schema, migration e seed fictício (0.5), app antigo arquivado (0.1).
@@ -47,14 +49,14 @@ Ordem desde 01/12/2026 (ADRs 0007 e 0008). As fatias antigas, com a IA paga dent
 - Interpretador por regras (R2), registry (1.3), confirmação (1.4), resolução de apelidos (1.6), consultas (2.10), comando na web (R3).
 - Pronto: a frase de referência grava o gasto pelo celular após confirmar.
 
-## Fase 5: integração com o `jarvis-claps`
+## Fase 5: demonstração com LLM
+
+- LLM na nuvem com tool use (1.1, 1.2), só com dados fictícios e usuário de demonstração.
+
+## Fase 6: integração com o `jarvis-claps`
 
 - Token com escopos e catálogo de ferramentas (R4), `POST /agent/actions` (R5), adaptador e skill de finanças no `jarvis-claps` (R6).
 - Pronto: consultar, adicionar, alterar e remover por voz no PC; "quanto gastei de Uber este mês?" correto.
-
-## Fase 6: demonstração com LLM
-
-- LLM na nuvem com tool use (1.1, 1.2), só com dados fictícios e usuário de demonstração.
 
 ## Depois
 
