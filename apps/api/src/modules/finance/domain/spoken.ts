@@ -21,6 +21,9 @@ addWords(
 )
 WORDS.set('cem', 100).set('uma', 1).set('duas', 2).set('catorze', 14)
 
+/** Palavra de número, já sem acento e em minúsculas. */
+export const isNumberWord = (word: string) => word === 'mil' || WORDS.has(word)
+
 type Read = { value: number; next: number }
 
 const normalize = (text: string) =>

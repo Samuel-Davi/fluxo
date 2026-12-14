@@ -6,6 +6,9 @@
 import type { z } from 'zod'
 import type { Tx } from '../db/transaction.js'
 
+/** Cartão ou pessoa como a frase os chama. */
+export type Named = { name: string; aliases: string[] }
+
 export type ToolContext = { tx: Tx; userId: string; today: string }
 
 /** Uma escolha oferecida quando há dúvida: é uma chamada pronta. */

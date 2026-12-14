@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { confirmPending, runTool, type AgentDeps } from '../../../core/agent/pending.js'
 import { createRegistry } from '../../../core/agent/registry.js'
 import { useFinanceApp } from '../../../test/app.js'
+import { interpretFinance } from '../domain/commands.js'
 import { undoLast } from '../undo/undo.repository.js'
 import { createCardExpense } from './create-card-expense.js'
 
@@ -180,5 +181,25 @@ describe('create_card_expense', () => {
     ['parcelas demais', { installments: 49 }],
   ])('recusa %s', async (_, args) => {
     await expect(call({ ...uber, ...args })).rejects.toMatchObject({ code: 'INVALID_ARGS' })
+  })
+})
+
+describe('da frase ao gasto', () => {
+  it('a frase de referência grava depois de confirmar', async () => {
+    const cards = await ctx.app.prisma.card.findMany()
+    const people = await ctx.app.prisma.person.findMany()
+    const phrase =
+      'Jarvis, cadastre um gasto no cartão do Banco do Brasil de Uber para casa, 10,98, hoje, responsável eu.'
+
+    const read = interpretFinance(phrase, { today: TODAY, cards, people })
+    if (read.kind !== 'call') throw new Error('não entendeu')
+    await record(read.args as object)
+
+    expect(await saved()).toMatchObject({
+      cardId: bbId,
+      description: 'Uber para casa',
+      totalCents: 1098,
+    })
+    expect(await owners()).toEqual(['Eu'])
   })
 })

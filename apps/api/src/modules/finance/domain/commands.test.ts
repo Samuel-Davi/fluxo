@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest'
+import type { Context } from '../../../core/agent/interpreter.js'
+import { interpretFinance } from './commands.js'
+
+const context: Context = {
+  today: '2026-12-14',
+  cards: [
+    { name: 'Banco do Brasil', aliases: ['bb'] },
+    { name: 'Nubank', aliases: ['roxinho'] },
+  ],
+  people: [
+    { name: 'Eu', aliases: ['eu', 'mim'] },
+    { name: 'Papai', aliases: ['pai'] },
+    { name: 'Maria Clara', aliases: [] },
+  ],
+}
+const read = (text: string) => interpretFinance(text, context)
+const call = (args: object) => ({ kind: 'call', tool: 'create_card_expense', args })
+
+describe('interpretFinance', () => {
+  it('entende a frase de referência', () => {
+    const phrase =
+      'Jarvis, cadastre um gasto no cartão do Banco do Brasil de Uber para casa, 10,98, hoje, responsável eu.'
+
+    expect(read(phrase)).toEqual(
+      call({
+        card: 'banco do brasil',
+        description: 'Uber para casa',
+        amountCents: 1098,
+        date: '2026-12-14',
+        person: 'eu',
+      }),
+    )
+  })
+
+  it.each([
+    [
+      'lança 50 reais de uber no roxinho',
+      { card: 'roxinho', description: 'Uber', amountCents: 5000 },
+    ],
+    ['gastei 32,50 no mercado', { description: 'Mercado', amountCents: 3250 }],
+    [
+      'comprei um lanche por vinte e cinco reais no bb',
+      { card: 'bb', description: 'Lanche', amountCents: 2500 },
+    ],
+    [
+      'quero cadastrar uma compra de padaria, dez e noventa e oito, ontem',
+      { description: 'Padaria', amountCents: 1098, date: '2026-12-13' },
+    ],
+    [
+      'anota um gasto de farmácia de R$ 1.234,56 no cartão de crédito Nubank dia 5',
+      { card: 'nubank', description: 'Farmácia', amountCents: 123456, date: '2026-12-05' },
+    ],
+    [
+      'registre a compra de 2 pizzas, 80 reais, responsável é o pai',
+      { description: '2 pizzas', amountCents: 8000, person: 'pai' },
+    ],
+    [
+      'lance 40 de cinema responsável Maria Clara no bb',
+      { card: 'bb', description: 'Cinema', amountCents: 4000, person: 'maria clara' },
+    ],
+    [
+      'gasto de 15 no cartão picpay de café',
+      { card: 'picpay', description: 'Café', amountCents: 1500 },
+    ],
+  ])('%s', (text, args) => {
+    expect(read(text)).toEqual(call(args))
+  })
+
+  it('lê "conto" como reais', () => {
+    expect(read('gastei cem conto no uber')).toEqual(
+      call({ description: 'Uber', amountCents: 10000 }),
+    )
+  })
+
+  it.each([
+    ['cadastre uma compra de fone, 100 em 3 vezes', 10000, 3],
+    ['cadastre uma compra de fone, 100 em três vezes', 10000, 3],
+    ['cadastre uma compra de fone parcelada em 3x de valor total 100', 10000, 3],
+    ['comprei um fone de 300 reais em 10 parcelas', 30000, 10],
+    ['comprei um fone de 300 reais à vista', 30000, undefined],
+  ])('separa parcelas do valor: %s', (text, amountCents, installments) => {
+    expect(read(text)).toEqual(
+      call({ description: 'Fone', amountCents, ...(installments && { installments }) }),
+    )
+  })
+
+  it.each([
+    'não cadastre um gasto de 10 no uber',
+    'não quero lançar 10 de uber',
+    'cadastre um gasto de uber 10, não, cancela',
+    'apague o gasto de 10 do uber',
+    'quanto gastei no bb?',
+    'quanto gastei com 10 de uber',
+    'cadastre um gasto de fone, 3 vezes de 100',
+    'cadastre um gasto de fone, 100 em 60 vezes',
+    'lance 500 na fatura do bb',
+    'cadastre uma entrada de 100 do salário',
+    'cadastre um cartão XP que fecha dia 3',
+    'cadastre um gasto de uber 10 amanhã',
+    'cadastre um gasto de 10 e depois 20 de uber, 30',
+    'bom dia',
+    'gasto de uber, 10 e meio',
+    'gastei 100 no mercado, metade do papai',
+    'gastei 100 no mercado dividido com o pai',
+    'cadastre um gasto de 30 de uber no débito',
+    'gastei 25 no pix',
+    'comprei pão de 8 em dinheiro',
+  ])('não propõe nada: %s', (text) => {
+    expect(read(text).kind).toBe('not_understood')
+  })
+
+  it.each([
+    [
+      'cadastre um gasto de uber no bb ontem',
+      { card: 'bb', description: 'Uber', date: '2026-12-13' },
+    ],
+    ['lance 10,98 no bb', { card: 'bb', amountCents: 1098 }],
+    ['cadastre um gasto do iphone 15 por 5000', { description: 'Iphone 15 por 5000' }],
+    ['não cadastre um gasto de 10', {}],
+  ])('devolve o que reconheceu: %s', (text, fields) => {
+    expect(read(text)).toEqual({ kind: 'not_understood', fields })
+  })
+})
