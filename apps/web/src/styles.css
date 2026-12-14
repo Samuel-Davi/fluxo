@@ -14,6 +14,13 @@
   --accent: light-dark(#0f766e, #c8f169);
   --danger: light-dark(#b91c1c, #fca5a5);
   --danger-on-ink: light-dark(#fca5a5, #b91c1c);
+  /* Pessoas nos gráficos: qualquer par se distingue, também com daltonismo, e 3:1 no cartão. */
+  --series-1: light-dark(#1159bb, #21a3f6);
+  --series-2: light-dark(#eb6e20, #c03d0a);
+  --series-3: light-dark(#00a38e, #027e63);
+  --series-4: light-dark(#7d5e01, #b99816);
+  --series-5: light-dark(#952970, #e568b1);
+  --series-6: light-dark(#a56fe4, #735aac);
   --nav-height: calc(86px + env(safe-area-inset-bottom));
   font-family: 'Sora Variable', system-ui, sans-serif;
   line-height: 1.4;
@@ -150,7 +157,9 @@ dd {
 }
 
 .tabs a {
+  grid-template-columns: minmax(0, 1fr);
   width: 56px;
+  min-width: 44px; /* seis itens encolhem até o alvo mínimo em telas estreitas */
   height: 52px;
   color: var(--muted);
   border-radius: 999px;
@@ -159,6 +168,7 @@ dd {
 
 .tabs a span {
   width: 52px;
+  max-width: 100%;
   height: 44px;
   border-radius: 999px;
   transition: background-color 0.2s;
@@ -435,43 +445,68 @@ dd {
   }
 }
 
-.owed {
+.owed,
+.owed ul {
   display: grid;
-  gap: 1rem;
+  gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.owed li {
+.owed summary {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
   align-items: center;
   column-gap: 0.75rem;
+  min-height: 44px;
+  cursor: pointer;
 }
 
-.owed li > span:nth-child(2) {
-  display: grid;
-  grid-row: span 2; /* nome centralizado ao lado do valor e do botão */
+.owed summary::after {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 0.25rem;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  transition: rotate 0.2s;
 }
 
-.owed small {
-  color: var(--muted);
-  font-size: 0.75rem;
+.owed details[open] > summary::after {
+  rotate: 225deg;
 }
 
-.owed .avatar {
-  grid-row: span 2;
-}
-
-.owed li > span:nth-child(3) {
+.owed summary > span:last-child,
+.owed li li > span:nth-child(2) {
   justify-self: end;
   font-weight: 700;
 }
 
+.owed .avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.owed details > ul {
+  padding: 0.5rem 0 0 calc(40px + 0.75rem);
+}
+
+.owed li li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 0.75rem;
+}
+
+.owed small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .owed a {
-  grid-column: 3;
-  justify-self: end;
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -482,11 +517,6 @@ dd {
   font-size: 0.875rem;
   font-weight: 700;
   text-decoration: none;
-}
-
-.owed .avatar {
-  width: 40px;
-  height: 40px;
 }
 
 .card > a,
@@ -500,6 +530,191 @@ dd {
   align-items: center;
   min-height: 44px;
   font-size: 0.875rem;
+}
+
+/* ---------- análise ---------- */
+
+/* Só a tabela rola para o lado; o nome da pessoa fica parado. */
+.debts {
+  position: relative;
+  overflow-x: auto;
+}
+
+.debts table {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+
+.debts :is(th, td) {
+  height: 44px;
+  padding: 0 0 0 1rem;
+  text-align: right;
+}
+
+.debts td {
+  white-space: nowrap;
+}
+
+.debts :is(tbody, tfoot) :is(th, td) {
+  border-top: 1px solid var(--line);
+}
+
+.debts td.total,
+.debts tfoot td {
+  font-weight: 700;
+}
+
+.debts th:first-child {
+  position: sticky;
+  left: 0;
+  min-width: 6rem;
+  padding: 0 0.5rem 0 0;
+  background: var(--card);
+  text-align: left;
+  /* Quebra entre palavras, nunca no meio delas. */
+  overflow-wrap: normal;
+}
+
+.debts button {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--accent);
+  font-size: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
+
+/* Por dentro: a área que rola cortaria o contorno. */
+.debts button:focus-visible {
+  outline-offset: -3px;
+}
+
+.legend,
+.lines,
+.months {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.legend li {
+  overflow-wrap: anywhere;
+}
+
+.legend i {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.4rem;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+
+.lines {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.75rem;
+}
+
+.lines li > span {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lines :is(.stack, small) {
+  grid-column: 1 / -1;
+}
+
+.lines small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* O vão de 2px separa as partes; a parte pequena ainda aparece. */
+.stack {
+  display: flex;
+  gap: 2px;
+  min-width: min-content;
+  height: 14px;
+}
+
+.stack span {
+  flex: 1 0 0;
+  min-width: 2px;
+  min-height: 2px;
+  background: var(--soft);
+}
+
+.stack span:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+/* As cores identificam pessoas: o modo de alto contraste não pode apagá-las. */
+.stack,
+.legend i {
+  forced-color-adjust: none;
+}
+
+.months {
+  display: flex;
+  align-items: flex-end;
+  text-align: center;
+  font-size: 0.75rem;
+}
+
+/* De baixo para cima: mês, coluna, total. */
+.months li {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.months li > span {
+  width: 100%;
+  margin-top: -0.25rem; /* a coluna encosta na linha de base */
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.months .stack {
+  flex: none;
+  flex-direction: column-reverse;
+  width: 24px;
+  min-height: min-content;
+}
+
+.months .stack span:last-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.as-table summary {
+  align-content: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* ---------- cofrinho ---------- */
@@ -1082,6 +1297,7 @@ legend {
   .bar span,
   .deck li,
   .dots button::after,
+  .owed summary::after,
   .tabs a span {
     transition: none;
   }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { formatDate } from '../lib/date.js'
+import { formatDate, formatMonth } from '../lib/date.js'
 import type { Expense, Overview } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
 import { BankIcon } from '../ui/BankIcon.js'
@@ -9,6 +9,7 @@ import { PaidBar } from '../ui/PaidBar.js'
 import { Status } from '../ui/Status.js'
 import { CardDeck } from './CardDeck.js'
 import { CardOrder } from './CardOrder.js'
+import { OwedList } from './OwedList.js'
 import { WeekChart } from './WeekChart.js'
 
 export function StartPage() {
@@ -75,34 +76,17 @@ export function StartPage() {
               }}
             />
           )}
-          {data && data.owed.debts.length > 0 && (
+          {data && data.owed.people.length > 0 && (
             <section className="card" aria-label="Quem te deve">
               <div className="row">
                 <h2>Quem te deve</h2>
                 <strong>{money(data.owed.totalCents)}</strong>
               </div>
-              <ul className="owed">
-                {data.owed.debts.map((debt) => (
-                  <li key={`${debt.invoiceId}:${debt.personId}`}>
-                    <span className="avatar" aria-hidden="true">
-                      {debt.personName.charAt(0)}
-                    </span>
-                    <span>
-                      <strong>{debt.personName}</strong>
-                      <small>
-                        {debt.cardName} · vence {formatDate(debt.dueDate)}
-                      </small>
-                    </span>
-                    <span>{money(debt.missingCents)}</span>
-                    <Link
-                      to={`/faturas?fatura=${debt.invoiceId}&responsavel=${debt.personId}`}
-                      aria-label={`Quitar ${debt.personName} no ${debt.cardName}`}
-                    >
-                      Quitar
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <div className="row">
+                <small>Até {formatMonth(data.owed.month)}</small>
+                <Link to={`/analise?mes=${data.owed.month}`}>Ver análise</Link>
+              </div>
+              <OwedList people={data.owed.people} />
             </section>
           )}
         </div>

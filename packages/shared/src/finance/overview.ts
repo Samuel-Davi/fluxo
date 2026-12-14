@@ -14,18 +14,24 @@ export const overviewResponse = totalsResponse.extend({
       dueDate: z.iso.date(),
     }),
   ),
+  // Quem ainda deve, até o mês aberto na análise.
   owed: z.object({
+    month: z.string(), // YYYY-MM
     totalCents: z.number().int(),
-    // Uma dívida por pessoa e fatura: é o que a tela precisa para quitar.
-    debts: z.array(
+    people: z.array(
       z.object({
         personId: z.string(),
         personName: z.string(),
-        invoiceId: z.string(),
-        cardId: z.string(),
-        cardName: z.string(),
-        dueDate: z.iso.date(),
-        missingCents: z.number().int(),
+        totalCents: z.number().int(),
+        invoices: z.array(
+          z.object({
+            invoiceId: z.string(),
+            cardId: z.string(),
+            cardName: z.string(),
+            dueDate: z.iso.date(),
+            missingCents: z.number().int(),
+          }),
+        ),
       }),
     ),
   }),

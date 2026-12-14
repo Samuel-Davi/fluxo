@@ -8,6 +8,7 @@ import { useTheme } from './ui/theme.js'
 const TABS: { to: string; label: string; title: string; icon: IconName }[] = [
   { to: '/', label: 'Início', title: 'Seu Fluxo', icon: 'home' },
   { to: '/faturas', label: 'Faturas', title: 'Faturas', icon: 'invoice' },
+  { to: '/analise', label: 'Análise', title: 'Análise', icon: 'chart' },
   { to: '/gasto', label: 'Novo gasto', title: 'Novo gasto', icon: 'plus' },
   { to: '/gastos', label: 'Gastos', title: 'Gastos', icon: 'list' },
   { to: '/entradas', label: 'Entradas', title: 'Entradas', icon: 'income' },

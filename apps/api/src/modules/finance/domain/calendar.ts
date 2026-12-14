@@ -21,3 +21,9 @@ export function dayInMonth(year: number, month: number, day: number): string {
   last.setUTCDate(Math.min(day, last.getUTCDate()))
   return last.toISOString().slice(0, 10)
 }
+
+/** Desloca um mês YYYY-MM em `by` meses, passando pela virada de ano. */
+export function shiftMonth(month: string, by: number): string {
+  const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + by
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
+}

@@ -1,6 +1,8 @@
 import type {
   AccountResponse,
+  AnalysisResponse,
   CardResponse,
+  CategoryResponse,
   ExpenseDetailResponse,
   ExpenseResponse,
   IncomeResponse,
@@ -17,7 +19,9 @@ type Json<T> = {
 }
 
 export type Account = AccountResponse
+export type Analysis = AnalysisResponse
 export type Card = Json<CardResponse>
+export type Category = CategoryResponse
 export type Person = Json<PersonResponse>
 export type Expense = Json<ExpenseResponse>
 export type ExpenseDetail = Json<ExpenseDetailResponse>
