@@ -82,7 +82,8 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
           expense ? `/api/expenses/${expense.id}` : '/api/expenses',
           send(expense ? 'PATCH' : 'POST', {
             ...fields,
-            ...(expense ? { categoryId: categoryId || null } : withCategory),
+            // Ao editar, só manda a categoria se a pessoa mexeu no campo.
+            ...(expense ? (picked !== null ? { categoryId: picked || null } : {}) : withCategory),
             purchaseDate: date,
             installmentCount: Number(data.get('installmentCount')),
           }),

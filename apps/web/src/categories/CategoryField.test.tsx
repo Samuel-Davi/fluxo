@@ -240,7 +240,7 @@ describe('campo Categoria ao editar', () => {
     expect((await item.findByLabelText<HTMLSelectElement>('Categoria')).value).toBe('g2')
     await user.click(item.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0]!.body).toMatchObject({ categoryId: 'g2' })
+    expect(writes[0]!.body).not.toHaveProperty('categoryId')
   })
 
   it('mantém a categoria quando a lista falha, sem parecer "Sem categoria"', async () => {
@@ -260,7 +260,7 @@ describe('campo Categoria ao editar', () => {
     expect(select.selectedOptions[0]!.textContent).toBe('Categoria atual')
     await user.click(item.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0]!.body).toMatchObject({ categoryId: 'g2' })
+    expect(writes[0]!.body).not.toHaveProperty('categoryId')
   })
 
   it('tirar a categoria manda null', async () => {

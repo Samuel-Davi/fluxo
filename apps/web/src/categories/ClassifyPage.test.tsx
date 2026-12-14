@@ -221,4 +221,61 @@ describe('classificar gastos', () => {
     await screen.findByRole('option', { name: 'Transporte' })
     expect(screen.queryByRole('button', { name: /categorias sugeridas/ })).toBeNull()
   })
+
+  it('recarga que falha depois de classificar mantém o aviso com Desfazer', async () => {
+    const user = userEvent.setup()
+    let loads = 0
+    openApp('/classificar', {
+      ...routes,
+      'GET /api/expenses/uncategorized': () => {
+        loads += 1
+        return Promise.resolve(
+          loads === 1
+            ? { status: 200, body: [coffee] }
+            : { status: 500, body: { error: { code: 'X', message: 'Falhou.' } } },
+        )
+      },
+      'POST /api/expenses/categorize': { status: 200, body: { count: 1 } },
+    })
+    await user.click(await box(/Café/))
+    await choose(user)
+    await user.click(screen.getByRole('button', { name: 'Classificar 1 gasto' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Falhou.')
+    expect(screen.getByText('1 gasto em Transporte.')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Desfazer' })).toBeDefined()
+  })
+
+  it('criar a primeira categoria pelo campo esconde o aviso de sem categorias', async () => {
+    const user = userEvent.setup()
+    let created = false
+    openApp('/classificar', {
+      ...routes,
+      'GET /api/categories?kind=EXPENSE': () =>
+        Promise.resolve({ status: 200, body: created ? [transport] : [] }),
+      'POST /api/categories': () => {
+        created = true
+        return Promise.resolve({ status: 201, body: transport })
+      },
+    })
+    await screen.findByRole('button', { name: 'Criar as 10 categorias sugeridas' })
+    await user.selectOptions(screen.getByLabelText('Categoria'), 'Nova categoria…')
+    await user.type(screen.getByLabelText('Nome da nova categoria'), 'Transporte')
+    await user.click(screen.getByRole('button', { name: 'Criar' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /categorias sugeridas/ })).toBeNull(),
+    )
+  })
+
+  it('Cancelar fica desabilitado enquanto a categoria é criada', async () => {
+    const user = userEvent.setup()
+    openApp('/classificar', {
+      ...routes,
+      'POST /api/categories': () => new Promise(() => undefined),
+    })
+    await screen.findByRole('option', { name: 'Transporte' })
+    await user.selectOptions(screen.getByLabelText('Categoria'), 'Nova categoria…')
+    await user.type(screen.getByLabelText('Nome da nova categoria'), 'Mercado')
+    await user.click(screen.getByRole('button', { name: 'Criar' }))
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancelar' }).disabled).toBe(true)
+  })
 })

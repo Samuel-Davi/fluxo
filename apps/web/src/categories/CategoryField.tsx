@@ -121,7 +121,7 @@ export function CategoryField({ value, onChange, hint }: Props) {
           <button type="button" disabled={sending} onClick={create}>
             Criar
           </button>
-          <button type="button" onClick={close}>
+          <button type="button" disabled={sending} onClick={close}>
             Cancelar
           </button>
           {error && <p role="alert">{error}</p>}

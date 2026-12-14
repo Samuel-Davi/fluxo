@@ -58,7 +58,13 @@ export function ClassifyPage() {
     })
   }
 
-  if (!groups.data) return <Status error={groups.error} onRetry={groups.reload} />
+  if (!groups.data)
+    return (
+      <>
+        {undo.banner}
+        <Status error={groups.error} onRetry={groups.reload} />
+      </>
+    )
 
   return (
     <div className="narrow screen">
@@ -130,26 +136,28 @@ export function ClassifyPage() {
           )}
         </>
       )}
-      <div className="classify-bar">
-        {undo.banner}
-        {all.length > 0 && (
-          <>
-            <CategoryField
-              key={fieldKey}
-              value={category.id}
-              onChange={(id, name) => setCategory({ id, name: name ?? '' })}
-            />
-            {error && <p role="alert">{error}</p>}
-            <button
-              type="button"
-              disabled={sending || ids.length === 0 || category.id === ''}
-              onClick={classify}
-            >
-              {count === 0 ? 'Classificar' : `Classificar ${gastos(count)}`}
-            </button>
-          </>
-        )}
-      </div>
+      {ids.length === 0 && undo.banner}
+      {all.length > 0 && (
+        <div className={ids.length > 0 ? 'classify-bar' : 'classify-bar idle'}>
+          <CategoryField
+            key={fieldKey}
+            value={category.id}
+            onChange={(id, name) => {
+              setCategory({ id, name: name ?? '' })
+              // A primeira categoria criada pelo campo some com o aviso de "sem categorias".
+              if (categories.data?.length === 0) categories.reload()
+            }}
+          />
+          {error && <p role="alert">{error}</p>}
+          <button
+            type="button"
+            disabled={sending || ids.length === 0 || category.id === ''}
+            onClick={classify}
+          >
+            {count === 0 ? 'Classificar' : `Classificar ${gastos(count)}`}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
