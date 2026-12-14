@@ -90,8 +90,6 @@ describe('interpretFinance', () => {
     'não quero lançar 10 de uber',
     'cadastre um gasto de uber 10, não, cancela',
     'apague o gasto de 10 do uber',
-    'quanto gastei no bb?',
-    'quanto gastei com 10 de uber',
     'cadastre um gasto de fone, 3 vezes de 100',
     'cadastre um gasto de fone, 100 em 60 vezes',
     'lance 500 na fatura do bb',

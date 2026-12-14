@@ -4,9 +4,10 @@ import { createRegistry } from '../../core/agent/registry.js'
 import { interpretFinance } from './domain/commands.js'
 import { today } from './refs.js'
 import { createCardExpense } from './tools/create-card-expense.js'
+import { listExpensesTool } from './tools/list-expenses.js'
 
 export const financeAssistant: Assistant = {
-  tools: createRegistry([createCardExpense]),
+  tools: createRegistry([createCardExpense, listExpensesTool]),
   today,
   async context(tx, userId) {
     const active = { where: { userId, archivedAt: null }, select: { name: true, aliases: true } }

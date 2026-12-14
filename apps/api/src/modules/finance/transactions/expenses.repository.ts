@@ -65,7 +65,7 @@ export const getExpense = (prisma: PrismaClient, userId: string, id: string) =>
 const ACCENTED = 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ'
 const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '')
 
-async function searchIds(prisma: PrismaClient, userId: string, q: string) {
+export async function searchIds(prisma: Tx | PrismaClient, userId: string, q: string) {
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     SELECT id FROM "Transaction"
     WHERE "userId" = ${userId} AND kind = 'CARD_EXPENSE' AND "deletedAt" IS NULL

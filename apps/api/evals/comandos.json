@@ -181,7 +181,14 @@
   },
   {
     "text": "quanto eu gastei de uber esse mês?",
-    "expect": null
+    "expect": {
+      "tool": "list_expenses",
+      "args": {
+        "merchant": "uber",
+        "from": "2026-03-01",
+        "to": "2026-03-31"
+      }
+    }
   },
   {
     "text": "paga a fatura do nubank",
@@ -194,5 +201,38 @@
   {
     "text": "apaga o último gasto",
     "expect": null
+  },
+  {
+    "text": "quanto gastei no roxinho mês passado?",
+    "expect": {
+      "tool": "list_expenses",
+      "args": {
+        "card": "Nubank",
+        "from": "2026-02-01",
+        "to": "2026-02-28"
+      }
+    }
+  },
+  {
+    "text": "me fala quanto gastei com mercadinho essa semana",
+    "expect": {
+      "tool": "list_expenses",
+      "args": {
+        "merchant": "mercadinho",
+        "from": "2026-03-09",
+        "to": "2026-03-15"
+      }
+    }
+  },
+  {
+    "text": "quanto foi de ifood esse mês?",
+    "expect": {
+      "tool": "list_expenses",
+      "args": {
+        "merchant": "ifood",
+        "from": "2026-03-01",
+        "to": "2026-03-31"
+      }
+    }
   }
 ]

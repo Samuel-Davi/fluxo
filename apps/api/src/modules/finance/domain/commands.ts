@@ -5,11 +5,24 @@
  */
 import type { Context, Fields, Interpretation } from '../../../core/agent/interpreter.js'
 import type { Named } from '../../../core/agent/registry.js'
-import { isNumberWord, parseCents, parseDate } from './spoken.js'
-
-type Token = { raw: string; word: string; used: boolean }
-
-const set = (words: string) => new Set(words.split(' '))
+import {
+  EDGES,
+  isNumber,
+  isWord,
+  knownAt,
+  plain,
+  readCard,
+  readDate,
+  set,
+  spoken,
+  textOf,
+  tokenize,
+  use,
+  wordAt,
+  type Token,
+} from './phrase.js'
+import { interpretQuery } from './queries.js'
+import { isNumberWord, parseCents } from './spoken.js'
 
 const NEGATION = set('nao nem nunca cancela cancele')
 // Pedidos que estas regras não sabem atender e não podem virar um gasto por engano.
@@ -27,37 +40,8 @@ const VERBS = set(
 const NOUNS = set('gasto compra despesa')
 const ARTICLES = set('um uma o a novo nova')
 const OTHER_OBJECTS = set('entrada receita cartao pessoa tarefa categoria projeto lembrete')
-const EDGES = set(
-  'de do da no na em com por para pra pro o a os as um uma e reais valor total favor',
-)
 const MONEY = set('r$ reais real centavo centavos')
 const INSTALLMENT = set('vezes vez x parcelas parcela')
-const PREPOSITIONS = set('no na pelo pela')
-const SLANG = set('conto contos pila pilas') // o mesmo que "reais"
-
-const plain = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-
-const tokenize = (text: string): Token[] =>
-  [...text.matchAll(/r\$|\d+(?:[.,]\d+)*|\p{L}+(?:[-']\p{L}+)*|[,.;:!?]/giu)].map(([raw]) => ({
-    raw,
-    word: SLANG.has(plain(raw)) ? 'reais' : plain(raw),
-    used: false,
-  }))
-
-const wordAt = (tokens: Token[], i: number) => tokens[i]?.word ?? ''
-const isNumber = (word: string) => /^\d/.test(word) || isNumberWord(word)
-const isWord = (word: string) => /^\p{L}/u.test(word) && word !== 'r$'
-const textOf = (tokens: Token[]) => tokens.map((t) => t.word).join(' ')
-const spoken = (tokens: Token[]) => tokens.map((t) => t.raw.toLowerCase()).join(' ')
-
-function use(tokens: Token[], from: number, to: number) {
-  for (const token of tokens.slice(from, to)) token.used = true
-}
-
 /** Onde começa o pedido; null quando a frase não pede para lançar um gasto. */
 function readHead(tokens: Token[]): boolean {
   let i = 0
@@ -77,41 +61,6 @@ function readHead(tokens: Token[]): boolean {
   return true
 }
 
-/** A data dita, se houver; null quando há um "dia" que não dá para ler. */
-function readDate(tokens: Token[], today: string): { date?: string } | null {
-  for (const [i, { word, used }] of tokens.entries()) {
-    if (used) continue
-    if (word === 'dia' && isNumber(wordAt(tokens, i + 1))) {
-      // "dia vinte e cinco" tem três palavras depois de "dia": tenta a maior primeiro.
-      for (let size = 3; size >= 1; size--) {
-        const date = parseDate(textOf(tokens.slice(i, i + 1 + size)), today)
-        if (!date) continue
-        use(tokens, i, i + 1 + size)
-        return { date }
-      }
-      return null
-    }
-    const date = parseDate(word, today)
-    if (date) {
-      use(tokens, i, i + 1)
-      return { date }
-    }
-  }
-  return {}
-}
-
-/** O nome ou apelido conhecido que começa em `start`, do mais longo para o mais curto. */
-function knownAt(tokens: Token[], start: number, list: Named[]): Token[] | null {
-  const labels = list
-    .flatMap((item) => [item.name, ...item.aliases])
-    .map((label) => textOf(tokenize(label)))
-  for (let end = Math.min(tokens.length, start + 5); end > start; end--) {
-    const slice = tokens.slice(start, end)
-    if (slice.every((t) => !t.used) && labels.includes(textOf(slice))) return slice
-  }
-  return null
-}
-
 function readPerson(tokens: Token[], people: Named[]): string | undefined {
   const at = tokens.findIndex((t) => !t.used && t.word === 'responsavel')
   if (at < 0) return undefined
@@ -121,41 +70,6 @@ function readPerson(tokens: Token[], people: Named[]): string | undefined {
   const next = tokens[start]
   const name = knownAt(tokens, start, people) ?? (next && isWord(next.word) ? [next] : [])
   use(tokens, at, start + name.length)
-  return name.length > 0 ? spoken(name) : undefined
-}
-
-function readCard(tokens: Token[], cards: Named[]): string | undefined {
-  const at = tokens.findIndex((t) => !t.used && t.word === 'cartao')
-
-  if (at < 0) {
-    for (const [i, { word, used }] of tokens.entries()) {
-      const name = !used && PREPOSITIONS.has(word) ? knownAt(tokens, i + 1, cards) : null
-      if (!name) continue
-      use(tokens, i, i + 1 + name.length)
-      return spoken(name)
-    }
-    return undefined
-  }
-
-  let from = at
-  while (['no', 'do', 'pelo', 'o', 'meu', 'com'].includes(wordAt(tokens, from - 1))) from--
-  let start = at + 1
-  if (wordAt(tokens, start) === 'de' && wordAt(tokens, start + 1) === 'credito') start += 2
-  else if (wordAt(tokens, start) === 'credito') start++
-  if (['do', 'da', 'de'].includes(wordAt(tokens, start))) start++
-
-  let name = knownAt(tokens, start, cards)
-  if (!name) {
-    // Cartão desconhecido vai como foi dito, e a ferramenta pergunta qual é.
-    let end = start
-    while (end < start + 3 && isWord(wordAt(tokens, end))) {
-      const token = tokens[end]!
-      if (token.used || EDGES.has(token.word)) break
-      end++
-    }
-    name = tokens.slice(start, end)
-  }
-  use(tokens, from, start + name.length)
   return name.length > 0 ? spoken(name) : undefined
 }
 
@@ -253,9 +167,14 @@ export function interpretFinance(text: string, context: Context): Interpretation
   const refused: Interpretation = { kind: 'not_understood', fields: {} }
   const tokens = tokenize(text)
 
-  // Pergunta, negação ou data com barra: nada vira proposta.
+  if (tokens.some((t) => NEGATION.has(t.word))) return refused
+  // Pergunta sobre gastos é leitura: não grava nada.
+  const query = interpretQuery(tokens, context)
+  if (query) return query
+
+  // Outra pergunta ou data com barra: nada vira proposta.
   if (text.includes('?') || /\d\s*\/\s*\d/.test(text)) return refused
-  if (tokens.some((t) => NEGATION.has(t.word) || UNSUPPORTED.has(t.word))) return refused
+  if (tokens.some((t) => UNSUPPORTED.has(t.word))) return refused
   if (!readHead(tokens)) return refused
   // "10 e meio" é R$ 10,50: sem saber ler, propor R$ 10 seria pior que não entender.
   if (/\d\s+e\s+mei[oa](?!\p{L})/u.test(plain(text))) return refused
