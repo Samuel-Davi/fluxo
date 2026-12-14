@@ -1,9 +1,12 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext.js'
+import { CategoryField } from '../categories/CategoryField.js'
+import { descriptionKey } from '../categories/descriptionKey.js'
 import { send } from '../lib/api.js'
 import { todayLocal } from '../lib/date.js'
 import { centsToInput, requireCents } from '../lib/money.js'
 import type { Card, ExpenseDetail, Person, RecurringRule } from '../lib/types.js'
+import { useFetch } from '../lib/useFetch.js'
 import { useSubmit } from '../lib/useSubmit.js'
 import { readSplit, type SplitMode } from './split.js'
 import { SplitFields } from './SplitFields.js'
@@ -27,6 +30,18 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
   const onlySelf = !current || current.shares.every((share) => share.personId === self?.id)
   const [mode, setMode] = useState<SplitMode>(onlySelf ? 'self' : 'amounts')
   const [repeat, setRepeat] = useState(false)
+  // Categoria: a escolha à mão (null = não tocou) vale mais que a sugestão; esta vale mais que a atual.
+  const [picked, setPicked] = useState<string | null>(null)
+  const [description, setDescription] = useState(current?.description ?? '')
+  // Só gasto novo é sugerido; a falha ao buscar é silenciosa.
+  const suggestions = useFetch<{ key: string; categoryId: string }[]>(
+    current ? null : '/api/categories/suggestions',
+  )
+  const suggested =
+    picked === null
+      ? suggestions.data?.find((item) => item.key === descriptionKey(description))?.categoryId
+      : undefined
+  const categoryId = picked ?? suggested ?? current?.categoryId ?? ''
   const recurring = repeat || Boolean(rule)
   // Arquivados só aparecem ao editar um gasto em que já estão.
   const options = cards.filter((card) => !card.archivedAt || card.id === expense?.cardId)
@@ -49,20 +64,25 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
         totalCents,
         ...(split && { split }),
       }
+      const withCategory = categoryId ? { categoryId } : {}
       const date = data.get('purchaseDate')
       if (rule) {
         const moved = date !== rule.nextDate
         await api.fetch(
           `/api/recurring/${rule.id}`,
-          send('PUT', { ...fields, ...(moved && { nextDate: date }) }),
+          send('PUT', { ...fields, ...withCategory, ...(moved && { nextDate: date }) }),
         )
       } else if (repeat)
-        await api.fetch('/api/recurring', send('POST', { ...fields, startDate: date }))
+        await api.fetch(
+          '/api/recurring',
+          send('POST', { ...fields, ...withCategory, startDate: date }),
+        )
       else
         await api.fetch(
           expense ? `/api/expenses/${expense.id}` : '/api/expenses',
           send(expense ? 'PATCH' : 'POST', {
             ...fields,
+            ...(expense ? { categoryId: categoryId || null } : withCategory),
             purchaseDate: date,
             installmentCount: Number(data.get('installmentCount')),
           }),
@@ -86,8 +106,19 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
       </label>
       <label>
         Descrição
-        <input name="description" maxLength={120} defaultValue={current?.description} required />
+        <input
+          name="description"
+          maxLength={120}
+          defaultValue={current?.description}
+          onChange={(event) => setDescription(event.target.value)}
+          required
+        />
       </label>
+      <CategoryField
+        value={categoryId}
+        onChange={setPicked}
+        hint={suggested ? 'Sugerida pelo último gasto igual.' : undefined}
+      />
       <label>
         Cartão
         <select name="cardId" defaultValue={current?.cardId} required>

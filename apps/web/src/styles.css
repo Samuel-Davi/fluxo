@@ -1447,3 +1447,15 @@ legend {
   height: 2rem;
   font-size: 0.75rem;
 }
+
+/* Campo "Nova categoria" e erro da lista, abaixo do seletor. */
+.new-category {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.new-category input,
+.new-category p {
+  flex: 1 1 100%;
+}

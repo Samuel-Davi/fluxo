@@ -10,6 +10,7 @@ const rule = {
   cardArchived: false,
   description: 'Assinatura fictícia',
   totalCents: 3990,
+  categoryId: 'g1',
   dayOfMonth: 5,
   nextDate: '2027-01-05',
   shares: [{ personId: 'p1', personName: 'Eu', amountCents: 3990 }],
@@ -66,8 +67,27 @@ describe('gastos constantes', () => {
       cardId: 'c1',
       description: 'Assinatura fictícia',
       totalCents: 4990,
+      categoryId: 'g1',
       split: { mode: 'equal', personIds: ['p1'] },
     })
+  })
+
+  it('editar mantém a categoria da regra mesmo com a lista de categorias em erro', async () => {
+    const user = userEvent.setup()
+    const { writes } = openApp('/gastos', {
+      ...rules,
+      'GET /api/categories?kind=EXPENSE': {
+        status: 500,
+        body: { error: { code: 'X', message: 'Falha ao listar.' } },
+      },
+      'PUT /api/recurring/r1': { status: 200, body: rule },
+    })
+    const list = await constants()
+    await user.click(within(list).getByRole('button', { name: 'Editar' }))
+    expect(await within(list).findByText('Falha ao listar.')).toBeDefined()
+    await user.click(within(list).getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]!.body).toMatchObject({ categoryId: 'g1' })
   })
 
   it('edita a data do próximo lançamento', async () => {
