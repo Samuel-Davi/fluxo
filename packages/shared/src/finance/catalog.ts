@@ -13,10 +13,17 @@ const categoryKind = z.enum(['EXPENSE', 'INCOME'])
 export const createCategoryInput = z.object({ name: nameField, kind: categoryKind })
 export type CreateCategoryInput = z.infer<typeof createCategoryInput>
 
+export const renameCategoryInput = z.object({ name: nameField })
+export type RenameCategoryInput = z.infer<typeof renameCategoryInput>
+
 export const listCategoriesQuery = z.object({ kind: categoryKind.optional() })
 
 export const categoryResponse = z.object({ id: z.string(), name: z.string(), kind: categoryKind })
 export type CategoryResponse = z.infer<typeof categoryResponse>
+
+// Categoria mais usada na última compra com a mesma descrição (key = descrição normalizada).
+export const categorySuggestion = z.object({ key: z.string(), categoryId: z.string() })
+export type CategorySuggestion = z.infer<typeof categorySuggestion>
 
 export const spendingQuery = periodQuery.extend({
   groupBy: z.enum(['merchant', 'category', 'person']),
