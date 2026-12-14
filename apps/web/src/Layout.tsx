@@ -14,6 +14,12 @@ const TABS: { to: string; label: string; title: string; icon: IconName }[] = [
   { to: '/entradas', label: 'Entradas', title: 'Entradas', icon: 'income' },
 ]
 
+// Telas fora da navegação de baixo.
+const PAGES: Record<string, string> = {
+  '/cadastros': 'Cadastros',
+  '/classificar': 'Classificar gastos',
+}
+
 // Moldura das telas logadas: cabeçalho, rota atual e a navegação flutuante embaixo (barra lateral no computador).
 export function Layout() {
   const { logout } = useAuth()
@@ -21,17 +27,14 @@ export function Layout() {
   const { dark, toggle: toggleTheme } = useTheme()
   const { pathname } = useLocation()
   const [error, setError] = useState('')
-  const title =
-    pathname === '/cadastros'
-      ? 'Cadastros'
-      : (TABS.find((tab) => tab.to === pathname)?.title ?? 'Fluxo')
+  const title = PAGES[pathname] ?? TABS.find((tab) => tab.to === pathname)?.title ?? 'Fluxo'
 
   return (
     <>
       <header className="appbar">
         <div>
           <h1>{title}</h1>
-          <Link className="round" to="/cadastros" aria-label="Cartões e pessoas">
+          <Link className="round" to="/cadastros" aria-label="Cadastros">
             <Icon name="users" />
           </Link>
           <button

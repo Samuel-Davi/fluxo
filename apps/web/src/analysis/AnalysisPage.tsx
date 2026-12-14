@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import type { Analysis, Card, Category, Person } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
 import { Status } from '../ui/Status.js'
@@ -89,6 +89,12 @@ export function AnalysisPage() {
               personRef.current?.focus() // a tabela sai da tela ao carregar
             }}
           />
+        )}
+        {data && data.uncategorizedCount > 0 && (
+          <p className="card">
+            {data.uncategorizedCount} {data.uncategorizedCount === 1 ? 'gasto' : 'gastos'} sem
+            categoria. <Link to="/classificar">Classificar</Link>
+          </p>
         )}
         {data && (
           <>

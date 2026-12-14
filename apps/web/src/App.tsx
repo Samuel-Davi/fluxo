@@ -22,6 +22,9 @@ const InvoicesPage = lazy(() =>
 const AnalysisPage = lazy(() =>
   import('./analysis/AnalysisPage.js').then((m) => ({ default: m.AnalysisPage })),
 )
+const ClassifyPage = lazy(() =>
+  import('./categories/ClassifyPage.js').then((m) => ({ default: m.ClassifyPage })),
+)
 const IncomesPage = lazy(() =>
   import('./incomes/IncomesPage.js').then((m) => ({ default: m.IncomesPage })),
 )
@@ -39,6 +42,7 @@ export function App() {
               <Route path="/gastos" element={<ExpensesPage />} />
               <Route path="/faturas" element={<InvoicesPage />} />
               <Route path="/analise" element={<AnalysisPage />} />
+              <Route path="/classificar" element={<ClassifyPage />} />
               <Route path="/entradas" element={<IncomesPage />} />
               <Route path="/cadastros" element={<CatalogPage />} />
             </Route>

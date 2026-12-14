@@ -257,4 +257,19 @@ describe('análise', () => {
     expect(document.body.textContent).not.toMatch(/\d,\d\d|%|[+–-]|que em|Igual/)
     expect((await region('Quem me deve')).getByRole('button', { name: 'Ana' })).toBeDefined()
   })
+
+  it.each([
+    [0, null],
+    [1, '1 gasto sem categoria. Classificar'],
+    [12, '12 gastos sem categoria. Classificar'],
+  ])('com %i gastos sem categoria o aviso é %j', async (uncategorizedCount, text) => {
+    openApp('/analise', {
+      [`GET ${API}`]: { status: 200, body: { ...analysis.body, uncategorizedCount } },
+    })
+    await region('Gasto do mês')
+    const link = screen.queryByRole('link', { name: 'Classificar' })
+    if (text === null) return expect(link).toBeNull()
+    expect(link!.getAttribute('href')).toBe('/classificar')
+    expect(link!.parentElement!.textContent).toBe(text)
+  })
 })

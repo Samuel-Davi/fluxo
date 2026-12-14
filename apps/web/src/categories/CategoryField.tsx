@@ -9,7 +9,7 @@ const NEW = '__new__'
 
 type Props = {
   value: string // '' = sem categoria
-  onChange: (categoryId: string) => void
+  onChange: (categoryId: string, name?: string) => void
   hint?: string | undefined // explicação abaixo do campo, ligada por aria-describedby
 }
 
@@ -56,7 +56,7 @@ export function CategoryField({ value, onChange, hint }: Props) {
         send('POST', { name: text, kind: 'EXPENSE' }),
       )
       setCreated((current) => [...current, category])
-      onChange(category.id)
+      onChange(category.id, category.name)
       close()
     })
   }
@@ -77,7 +77,11 @@ export function CategoryField({ value, onChange, hint }: Props) {
           aria-describedby={hint ? hintId : undefined}
           onChange={(event) => {
             if (event.target.value === NEW) setAdding(true)
-            else onChange(event.target.value)
+            else
+              onChange(
+                event.target.value,
+                categories.find((item) => item.id === event.target.value)?.name,
+              )
           }}
         >
           <option value="">Sem categoria</option>

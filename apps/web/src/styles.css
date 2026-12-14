@@ -1459,3 +1459,70 @@ legend {
 .new-category p {
   flex: 1 1 100%;
 }
+
+/* ---------- classificar gastos ---------- */
+
+.classify-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.classify-row input {
+  width: 1.5rem;
+  height: 1.5rem;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.classify-row small {
+  display: block;
+}
+
+.classify-row > span:last-child {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.list.classify li {
+  display: block;
+  padding: 0.25rem 1.25rem;
+}
+
+/* Fica acima da navegação flutuante; ocupa lugar no fim da lista, então não cobre a última linha. */
+.classify-bar {
+  position: sticky;
+  bottom: calc(var(--nav-height) + 0.5rem);
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 10px 28px rgb(4 30 26 / 20%);
+}
+
+.classify-bar:empty {
+  display: none;
+}
+
+/* O aviso de desfazer entra na barra em vez de flutuar por cima dela. */
+.classify-bar .notice {
+  position: static;
+  translate: none;
+  width: auto;
+}
+
+@media (width >= 60rem) {
+  .classify-bar {
+    bottom: 1rem;
+  }
+}
