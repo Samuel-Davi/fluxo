@@ -1,41 +1,14 @@
 import type { PrismaClient } from '../../../generated/prisma/client.js'
+import { initialMonth, owedUntil } from '../domain/analysis.js'
 import { dayInMonth } from '../domain/calendar.js'
-import { getInvoice, listInvoices } from '../invoices/invoices.repository.js'
+import { listInvoices } from '../invoices/invoices.repository.js'
 import { today } from '../refs.js'
 import { toDate } from '../write.js'
-
-type Invoice = Awaited<ReturnType<typeof listInvoices>>[number]
-
-// A próxima a vencer que ainda deve; se todas estiverem pagas, a próxima a vencer;
-// sem nenhuma por vencer, a mais recente. A lista vem do vencimento mais recente para o mais antigo.
-function currentOf(invoices: Invoice[], day: string): Invoice {
-  const upcoming = invoices.filter((invoice) => invoice.dueDate >= day)
-  // Fatura já paga só espera o que os outros devem: a atual é a que ainda falta pagar.
-  const owing = upcoming.filter((invoice) => !invoice.paidOn && invoice.missingCents > 0)
-  return owing.at(-1) ?? upcoming.at(-1) ?? invoices[0]!
-}
+import { shareRows } from './analysis.repository.js'
+import { currentInvoices, type Invoice } from './current-invoices.js'
 
 const sum = <T>(items: T[], value: (item: T) => number) =>
   items.reduce((total, item) => total + value(item), 0)
-
-// Quanto os outros ainda devem nas faturas mostradas no resumo, fatura por fatura.
-async function owedIn(prisma: PrismaClient, userId: string, invoiceIds: string[]) {
-  const self = await prisma.person.findFirst({
-    where: { userId, isSelf: true },
-    select: { id: true },
-  })
-  const invoices = await Promise.all(invoiceIds.map((id) => getInvoice(prisma, userId, id)))
-  const debts = invoices
-    .flatMap(({ id: invoiceId, cardId, cardName, dueDate, people }) =>
-      people.map(({ personId, personName, missingCents }) => ({
-        ...{ personId, personName, missingCents },
-        ...{ invoiceId, cardId, cardName, dueDate },
-      })),
-    )
-    .filter((debt) => debt.personId !== self?.id && debt.missingCents > 0)
-    .sort((a, b) => b.missingCents - a.missingCents)
-  return { totalCents: sum(debts, (d) => d.missingCents), debts }
-}
 
 // Compras do mês (no cartão ou em conta) pela data da compra, em quatro faixas de dias.
 async function weeksOf(prisma: PrismaClient, userId: string, month: string) {
@@ -65,19 +38,14 @@ async function weeksOf(prisma: PrismaClient, userId: string, month: string) {
 
 export async function overview(prisma: PrismaClient, userId: string) {
   const day = await today(prisma, userId)
-  const byCard = new Map<string, Invoice[]>()
   const invoices = await listInvoices(prisma, userId)
-  for (const invoice of invoices) {
-    byCard.set(invoice.cardId, [...(byCard.get(invoice.cardId) ?? []), invoice])
-  }
   const positions = new Map(
     (await prisma.card.findMany({ where: { userId }, select: { id: true, position: true } })).map(
       (card) => [card.id, card.position ?? Number.MAX_SAFE_INTEGER],
     ),
   )
   const rank = (invoice: Invoice) => positions.get(invoice.cardId)!
-  const cards = [...byCard.values()]
-    .map((invoices) => currentOf(invoices, day))
+  const cards = currentInvoices(invoices, day)
     .sort(
       (a, b) =>
         // Primeiro a ordem que a pessoa escolheu; sem escolha, por vencimento.
@@ -87,19 +55,19 @@ export async function overview(prisma: PrismaClient, userId: string) {
     )
     .map(({ id, ...invoice }) => ({ ...invoice, invoiceId: id })) // o schema corta o que sobra
   const month = day.slice(0, 7)
+  // Mesmo mês e mesmos valores da análise sem parâmetros.
+  const owedMonth = initialMonth(
+    cards.map((c) => c.dueDate),
+    day,
+  )
+  const owed = { month: owedMonth, ...owedUntil(await shareRows(prisma, userId), owedMonth) }
   return {
     month,
     totalCents: sum(cards, (c) => c.totalCents),
     paidCents: sum(cards, (c) => c.paidCents),
     missingCents: sum(cards, (c) => c.missingCents),
     cards,
-    // Pagar o banco não perdoa ninguém: as faturas pagas continuam cobrando quem deve.
-    owed: await owedIn(prisma, userId, [
-      ...new Set([
-        ...cards.map((c) => c.invoiceId),
-        ...invoices.filter((i) => i.paidOn && i.missingCents > 0).map((i) => i.id),
-      ]),
-    ]),
+    owed,
     weeks: await weeksOf(prisma, userId, month),
   }
 }

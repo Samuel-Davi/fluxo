@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayInMonth, todayIn } from './calendar.js'
+import { dayInMonth, shiftMonth, todayIn } from './calendar.js'
 
 describe('todayIn', () => {
   it.each([
@@ -25,5 +25,15 @@ describe('dayInMonth', () => {
     [2026, 26, 31, '2028-02-29'],
   ])('%i-%i dia %i → %s', (year, month, day, expected) => {
     expect(dayInMonth(year, month, day)).toBe(expected)
+  })
+})
+
+describe('shiftMonth', () => {
+  it.each([
+    ['2027-01', -1, '2026-12'],
+    ['2026-12', 1, '2027-01'],
+    ['2027-03', -5, '2026-10'],
+  ])('%s deslocado em %i dá %s', (month, by, expected) => {
+    expect(shiftMonth(month, by)).toBe(expected)
   })
 })

@@ -22,7 +22,7 @@ const emptyOverview = {
   paidCents: 0,
   missingCents: 0,
   cards: [],
-  owed: { totalCents: 0, debts: [] },
+  owed: { month: '2026-12', totalCents: 0, people: [] },
   weeks: [],
 }
 

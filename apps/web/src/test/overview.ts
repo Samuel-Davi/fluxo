@@ -29,16 +29,22 @@ export const overview = {
       },
     ],
     owed: {
+      month: '2999-01',
       totalCents: 2500,
-      debts: [
+      people: [
         {
           personId: 'p2',
           personName: 'Ana',
-          invoiceId: 'i2',
-          cardId: 'c2',
-          cardName: 'PicPay',
-          dueDate: '2999-01-15',
-          missingCents: 2500,
+          totalCents: 2500,
+          invoices: [
+            {
+              invoiceId: 'i2',
+              cardId: 'c2',
+              cardName: 'PicPay',
+              dueDate: '2999-01-15',
+              missingCents: 2500,
+            },
+          ],
         },
       ],
     },

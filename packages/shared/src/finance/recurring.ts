@@ -25,6 +25,7 @@ export const recurringResponse = z.object({
   cardName: z.string(),
   cardArchived: z.boolean(), // cartão arquivado: a regra não lança mais
   description: z.string(),
+  categoryId: z.string().nullable(),
   totalCents: z.number().int(),
   dayOfMonth: z.number().int(),
   nextDate: z.iso.date(),

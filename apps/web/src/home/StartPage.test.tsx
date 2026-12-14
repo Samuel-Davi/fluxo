@@ -71,12 +71,24 @@ describe('início', () => {
     )
   })
 
-  it('mostra quem te deve e, em cada dívida, o caminho para quitar', async () => {
+  it('mostra o total de cada pessoa e, ao abrir, as faturas com Quitar', async () => {
     openApp('/', home)
     const owed = within(await screen.findByRole('region', { name: 'Quem te deve' }))
+    expect(owed.getByText('Até Janeiro de 2999')).toBeDefined()
+    const summary = owed.getByText('Ana').closest('summary')!
+    expect(summary.textContent).toContain('25,00')
+    await userEvent.setup().click(summary)
     const settle = owed.getByRole('link', { name: 'Quitar Ana no PicPay' })
     expect(settle.getAttribute('href')).toBe('/faturas?fatura=i2&responsavel=p2')
-    expect(owed.getByRole('listitem').textContent).toContain('25,00')
+    expect(settle.closest('li')!.textContent).toContain('PicPay')
+  })
+
+  it('Ver análise abre no mesmo mês', async () => {
+    openApp('/', home)
+    const owed = within(await screen.findByRole('region', { name: 'Quem te deve' }))
+    expect(owed.getByRole('link', { name: 'Ver análise' }).getAttribute('href')).toBe(
+      '/analise?mes=2999-01',
+    )
   })
 
   it('o gráfico mostra o valor da semana escolhida', async () => {
@@ -97,6 +109,12 @@ describe('início', () => {
       .getAllByRole('button')
       .map((b) => (b.firstElementChild as HTMLElement).style.height)
     expect(new Set(heights).size).toBe(1)
+    const owed = within(screen.getByRole('region', { name: 'Quem te deve' }))
+    const summary = owed.getByText('Ana').closest('summary')!
+    await userEvent.setup().click(summary)
+    expect(summary.textContent).toContain('R$ ••••')
+    const invoice = owed.getByRole('link', { name: 'Quitar Ana no PicPay' }).closest('li')!
+    expect(invoice.textContent).toContain('R$ ••••')
     expect(document.body.textContent).not.toMatch(/90,00|75,00|25,00|123,00/)
   })
 
@@ -111,7 +129,11 @@ describe('início', () => {
     openApp('/', {
       'GET /api/overview': {
         status: 200,
-        body: { ...overview.body, cards: [], owed: { totalCents: 0, debts: [] } },
+        body: {
+          ...overview.body,
+          cards: [],
+          owed: { month: '2026-12', totalCents: 0, people: [] },
+        },
       },
     })
     expect(await screen.findByText('Nenhuma fatura ainda.')).toBeDefined()
@@ -136,12 +158,13 @@ describe('início', () => {
     expect(await screen.findByRole('region', { name: 'Falta pagar' })).toBeDefined()
   })
 
-  it('o rodapé leva às cinco telas', async () => {
+  it('o rodapé leva às seis telas', async () => {
     openApp('/', {})
     const main = within(await screen.findByRole('navigation', { name: 'Principal' }))
     expect(main.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['Início', '/'],
       ['Faturas', '/faturas'],
+      ['Análise', '/analise'],
       ['Novo gasto', '/gasto'],
       ['Gastos', '/gastos'],
       ['Entradas', '/entradas'],

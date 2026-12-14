@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { useFinanceApp } from '../../../test/app.js'
 
-// Acima de 32767 ids o Postgres recusa a consulta (P2029): a lista e o relatório
+// Acima de 32767 ids o Postgres recusa a consulta (P2029): a lista, o relatório e a análise
 // não podem carregar parcelas e partes para somar.
 const COUNT = 40_000
 
-describe('lista de faturas e relatório com muitas parcelas', () => {
+describe('lista de faturas, relatório e análise com muitas parcelas', () => {
   const ctx = useFinanceApp()
 
   it('soma no banco, sem estourar o limite de parâmetros', async () => {
@@ -45,5 +45,9 @@ describe('lista de faturas e relatório com muitas parcelas', () => {
       expect(report.status, groupBy).toBe(200)
       expect(report.body).toMatchObject({ totalCents: total, items: [{ totalCents: total }] })
     }
+
+    const analysis = await ctx.me.call('GET', '/api/reports/analysis?month=2027-01')
+    expect(analysis.status).toBe(200)
+    expect(analysis.body).toMatchObject({ spent: { totalCents: total } })
   }, 60_000)
 })

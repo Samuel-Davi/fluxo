@@ -1,6 +1,7 @@
 const PATHS = {
   home: 'M3 11l9-8 9 8M5 10v10h14V10',
   invoice: 'M3 6h18v12H3zM3 10h18',
+  chart: 'M4 20h16M7 16v-5M12 16V5M17 16V9',
   plus: 'M12 5v14M5 12h14',
   income: 'M12 19V5M6 11l6-6 6 6',
   list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',

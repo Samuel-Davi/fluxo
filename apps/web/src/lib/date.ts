@@ -19,6 +19,14 @@ const MONTHS =
 // 'YYYY-MM-DD' -> 'YYYY-MM'
 export const monthOf = (isoDate: string) => isoDate.slice(0, 7)
 
+// 'YYYY-MM' -> 'Janeiro'
+export const monthName = (month: string) => MONTHS[Number(month.slice(5)) - 1]!
+
 // 'YYYY-MM' -> 'Janeiro de YYYY'
-export const formatMonth = (month: string) =>
-  `${MONTHS[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`
+export const formatMonth = (month: string) => `${monthName(month)} de ${month.slice(0, 4)}`
+
+// Desloca um mês YYYY-MM. Cópia da API (domain/calendar.ts): a web só importa tipos de lá.
+export function shiftMonth(month: string, by: number): string {
+  const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + by
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
+}

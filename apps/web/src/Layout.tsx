@@ -8,10 +8,17 @@ import { useTheme } from './ui/theme.js'
 const TABS: { to: string; label: string; title: string; icon: IconName }[] = [
   { to: '/', label: 'Início', title: 'Seu Fluxo', icon: 'home' },
   { to: '/faturas', label: 'Faturas', title: 'Faturas', icon: 'invoice' },
+  { to: '/analise', label: 'Análise', title: 'Análise', icon: 'chart' },
   { to: '/gasto', label: 'Novo gasto', title: 'Novo gasto', icon: 'plus' },
   { to: '/gastos', label: 'Gastos', title: 'Gastos', icon: 'list' },
   { to: '/entradas', label: 'Entradas', title: 'Entradas', icon: 'income' },
 ]
+
+// Telas fora da navegação de baixo.
+const PAGES: Record<string, string> = {
+  '/cadastros': 'Cadastros',
+  '/classificar': 'Classificar gastos',
+}
 
 // Moldura das telas logadas: cabeçalho, rota atual e a navegação flutuante embaixo (barra lateral no computador).
 export function Layout() {
@@ -20,17 +27,14 @@ export function Layout() {
   const { dark, toggle: toggleTheme } = useTheme()
   const { pathname } = useLocation()
   const [error, setError] = useState('')
-  const title =
-    pathname === '/cadastros'
-      ? 'Cadastros'
-      : (TABS.find((tab) => tab.to === pathname)?.title ?? 'Fluxo')
+  const title = PAGES[pathname] ?? TABS.find((tab) => tab.to === pathname)?.title ?? 'Fluxo'
 
   return (
     <>
       <header className="appbar">
         <div>
           <h1>{title}</h1>
-          <Link className="round" to="/cadastros" aria-label="Cartões e pessoas">
+          <Link className="round" to="/cadastros" aria-label="Cadastros">
             <Icon name="users" />
           </Link>
           <button

@@ -1,15 +1,19 @@
 import {
+  categorizeInput,
+  categorizeResponse,
   createExpenseInput,
   expenseDetailResponse,
   expenseResponse,
   idParams,
   listExpensesQuery,
+  uncategorizedGroup,
   updateExpenseInput,
 } from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { launchOnRead } from '../recurring/launch.hook.js'
 import { toDateText } from '../write.js'
+import { categorize, listUncategorized } from './classify.repository.js'
 import {
   createExpense,
   deleteExpense,
@@ -77,6 +81,31 @@ export const expensesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
     },
     async (request) =>
       (await listExpenses(app.prisma, request.user.id, request.query)).map(toResponse),
+  )
+
+  app.get(
+    '/uncategorized',
+    {
+      schema: {
+        tags,
+        summary: 'Gastos sem categoria, agrupados pela descrição',
+        response: { 200: z.array(uncategorizedGroup) },
+      },
+    },
+    (request) => listUncategorized(app.prisma, request.user.id),
+  )
+
+  app.post(
+    '/categorize',
+    {
+      schema: {
+        tags,
+        summary: 'Dá uma categoria a vários gastos que ainda não têm',
+        body: categorizeInput,
+        response: { 200: categorizeResponse },
+      },
+    },
+    (request) => categorize(app.prisma, request.user.id, request.body),
   )
 
   app.get(
