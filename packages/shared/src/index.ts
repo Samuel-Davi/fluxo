@@ -1,5 +1,6 @@
 export const AppName = 'fluxo'
 
+export * from './agent.js'
 export * from './auth.js'
 export * from './finance/cards.js'
 export * from './finance/common.js'
