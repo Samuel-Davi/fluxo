@@ -17,9 +17,9 @@ afterEach(() => {
 })
 
 describe('cadastros', () => {
-  it('abre pelo botão do cabeçalho', async () => {
+  it('abre pelo botão Cadastros do cabeçalho', async () => {
     openApp('/', {})
-    await userEvent.setup().click(await screen.findByRole('link', { name: 'Cartões e pessoas' }))
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Cadastros' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Cadastros' })).toBeDefined()
   })
 
@@ -131,5 +131,80 @@ describe('cadastros', () => {
     await user.click(list.getByRole('button', { name: 'Adicionar cartão' }))
     expect((await list.findByRole('alert')).textContent).toContain('Já existe um cartão')
     expect(list.getByLabelText<HTMLInputElement>('Nome').value).toBe('BB')
+  })
+
+  describe('categorias', () => {
+    const transport = { id: 'g1', name: 'Transporte', kind: 'EXPENSE' }
+    const list = { 'GET /api/categories?kind=EXPENSE': { status: 200, body: [transport] } }
+
+    it('adiciona uma categoria de gasto e não oferece desfazer', async () => {
+      const { writes } = openApp('/cadastros', {
+        ...list,
+        'POST /api/categories': { status: 201, body: transport },
+      })
+      const user = userEvent.setup()
+      const region = await section('Categorias')
+      expect(region.getByRole('listitem').textContent).toContain('Transporte')
+      await user.type(region.getByLabelText('Nome'), 'Mercado')
+      await user.click(region.getByRole('button', { name: 'Adicionar categoria' }))
+      await waitFor(() =>
+        expect(writes).toMatchObject([
+          { method: 'POST', path: '/api/categories', body: { name: 'Mercado', kind: 'EXPENSE' } },
+        ]),
+      )
+      await waitFor(() => expect(region.getByLabelText<HTMLInputElement>('Nome').value).toBe(''))
+      expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+      expect(region.queryByRole('button', { name: /Arquivar|Excluir/ })).toBeNull()
+    })
+
+    it('renomeia uma categoria', async () => {
+      const { writes } = openApp('/cadastros', {
+        ...list,
+        'PATCH /api/categories/g1': { status: 200, body: transport },
+      })
+      const user = userEvent.setup()
+      const region = await section('Categorias')
+      await user.click(region.getByRole('button', { name: 'Editar Transporte' }))
+      const form = within(region.getByRole('form', { name: 'Editar Transporte' }))
+      await user.clear(form.getByLabelText('Nome'))
+      await user.type(form.getByLabelText('Nome'), 'Locomoção')
+      await user.click(form.getByRole('button', { name: 'Salvar' }))
+      await waitFor(() =>
+        expect(writes).toMatchObject([
+          { method: 'PATCH', path: '/api/categories/g1', body: { name: 'Locomoção' } },
+        ]),
+      )
+      await waitFor(() =>
+        expect(region.queryByRole('form', { name: 'Editar Transporte' })).toBeNull(),
+      )
+      expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+    })
+
+    it('nome repetido mostra o erro da API', async () => {
+      openApp('/cadastros', {
+        ...list,
+        'POST /api/categories': {
+          status: 409,
+          body: {
+            error: { code: 'NAME_TAKEN', message: 'Já existe uma categoria com esse nome.' },
+          },
+        },
+      })
+      const user = userEvent.setup()
+      const region = await section('Categorias')
+      await user.type(region.getByLabelText('Nome'), 'Transporte')
+      await user.click(region.getByRole('button', { name: 'Adicionar categoria' }))
+      expect((await region.findByRole('alert')).textContent).toContain('Já existe uma categoria')
+    })
+
+    it('sem categorias oferece as sugeridas', async () => {
+      const { writes } = openApp('/cadastros', {
+        'POST /api/categories/defaults': { status: 200, body: [transport] },
+      })
+      const user = userEvent.setup()
+      const region = await section('Categorias')
+      await user.click(region.getByRole('button', { name: 'Criar as 10 categorias sugeridas' }))
+      await waitFor(() => expect(writes).toMatchObject([{ path: '/api/categories/defaults' }]))
+    })
   })
 })

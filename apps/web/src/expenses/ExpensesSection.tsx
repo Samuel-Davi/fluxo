@@ -4,12 +4,14 @@ import type { Card, Expense, ExpenseDetail, Person, RecurringRule } from '../lib
 import { useFetch } from '../lib/useFetch.js'
 import { usePages } from '../lib/usePages.js'
 import { BankIcon } from '../ui/BankIcon.js'
+import { Expand } from '../ui/Expand.js'
 import { useMoney } from '../ui/hideValues.js'
 import { RemoveButton } from '../ui/RemoveButton.js'
 import { Status } from '../ui/Status.js'
 import { useUndo } from '../ui/useUndo.js'
 import { ExpenseFilters, expensesPath, isFiltering, NO_FILTERS } from './ExpenseFilters.js'
 import { ExpenseForm } from './ExpenseForm.js'
+import { ExpenseInfo } from './ExpenseInfo.js'
 import { RecurringList } from './RecurringList.js'
 
 type Props = {
@@ -28,14 +30,18 @@ export function ExpensesSection({ written }: Props) {
   const rules = useFetch<RecurringRule[]>('/api/recurring')
   const [editing, setEditing] = useState<string | null>(null)
   const detail = useFetch<ExpenseDetail>(editing && `/api/expenses/${editing}`)
+  // Muda a cada escrita: fecha os detalhes abertos, que teriam o dado antigo.
+  const [version, setVersion] = useState(0)
   const undo = useUndo(() => {
     setEditing(null)
+    setVersion((value) => value + 1)
     expenses.reload()
     rules.reload()
   }, written)
 
   function saved(text: string) {
     setEditing(null)
+    setVersion((value) => value + 1)
     expenses.reload()
     undo.written(text)
   }
@@ -94,14 +100,23 @@ export function ExpensesSection({ written }: Props) {
               )}
             </span>
             <div className="box">
-              <strong>{expense.description}</strong>
-              <span>{money(expense.totalCents)}</span>
-              <small>
-                <BankIcon name={expense.cardName} />
-                {expense.cardName}
-                <span className="sr"> · {formatDate(expense.purchaseDate)}</span>
-                {expense.installmentCount > 1 && ` · ${expense.installmentCount}x`}
-              </small>
+              <Expand
+                key={version}
+                summary={
+                  <>
+                    <span>{expense.description}</span>
+                    <strong>{money(expense.totalCents)}</strong>
+                    <small>
+                      <BankIcon name={expense.cardName} />
+                      {expense.cardName}
+                      <span className="sr"> · {formatDate(expense.purchaseDate)}</span>
+                      {expense.installmentCount > 1 && ` · ${expense.installmentCount}x`}
+                    </small>
+                  </>
+                }
+              >
+                <ExpenseInfo id={expense.id} />
+              </Expand>
               {editing === expense.id ? (
                 <div className="wide">
                   {detail.data ? (

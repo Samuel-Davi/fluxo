@@ -7,7 +7,13 @@ import { audit, inUserTransaction, toDate, type AuditEntry, type Tx } from '../w
 type Undoable = {
   action: 'create' | 'update' | 'delete'
   entityType:
-    'Transaction' | 'Installment' | 'Settlement' | 'RecurringRule' | 'Invoice' | 'FloatDeposit'
+    | 'Transaction'
+    | 'Installment'
+    | 'Settlement'
+    | 'RecurringRule'
+    | 'Invoice'
+    | 'FloatDeposit'
+    | 'Classification'
   entityId: string
 }
 
@@ -40,7 +46,12 @@ async function revertInvoice(tx: Tx, id: string, before: InvoicePayload) {
   }
 }
 
-async function revert(tx: Tx, { action, entityType, entityId }: Undoable, payload: unknown) {
+async function revert(
+  tx: Tx,
+  userId: string,
+  { action, entityType, entityId }: Undoable,
+  payload: unknown,
+) {
   // Quitação nasce e é removida; parcela só é ajustada; gasto e entrada também são alterados.
   if (entityType === 'Invoice') {
     await revertInvoice(tx, entityId, payload as InvoicePayload)
@@ -53,6 +64,13 @@ async function revert(tx: Tx, { action, entityType, entityId }: Undoable, payloa
         data: { ...before, id: entityId, date: toDate(before.date) },
       })
     }
+  } else if (entityType === 'Classification') {
+    // Só entram no lote os gastos sem categoria: desfazer é tirá-la de novo.
+    const { ids } = payload as { ids: string[] }
+    await tx.transaction.updateMany({
+      where: { id: { in: ids }, userId },
+      data: { categoryId: null },
+    })
   } else if (entityType === 'RecurringRule') {
     // Só a criação é auditada: sai a regra junto com tudo o que ela lançou.
     await tx.transaction.updateMany({
@@ -106,6 +124,7 @@ export function undoLast(prisma: PrismaClient, userId: string) {
             'RecurringRule',
             'Invoice',
             'FloatDeposit',
+            'Classification',
           ],
         },
       },
@@ -118,7 +137,7 @@ export function undoLast(prisma: PrismaClient, userId: string) {
       entityType: last.entityType as Undoable['entityType'],
       entityId: last.entityId,
     }
-    await revert(tx, entry, last.payload)
+    await revert(tx, userId, entry, last.payload)
     // O estado guardado pode ter um vencimento que a fatura já não tem.
     await syncDueDates(tx, userId)
     await tx.auditLog.update({ where: { id: last.id }, data: { undoneAt: new Date() } })

@@ -3,8 +3,14 @@ import { buildApp } from '../../../app.js'
 import { authAs } from '../../../test/auth.js'
 import { resetDb, testEnv } from '../../../test/db.js'
 
-type Rule = { id: string; description: string; totalCents: number; nextDate: string }
-type Expense = { id: string; totalCents: number; purchaseDate: string }
+type Rule = {
+  id: string
+  description: string
+  totalCents: number
+  nextDate: string
+  categoryId: string | null
+}
+type Expense = { id: string; totalCents: number; purchaseDate: string; categoryId: string | null }
 
 describe('/api/recurring', () => {
   let app: Awaited<ReturnType<typeof buildApp>>
@@ -65,6 +71,29 @@ describe('/api/recurring', () => {
       '2026-12-10',
       '2027-01-10',
     ])
+  })
+
+  it('guarda a categoria e a repete nos próximos lançamentos', async () => {
+    const category = (
+      await call('POST', '/api/categories', { name: 'Assinaturas', kind: 'EXPENSE' })
+    ).json<{ id: string }>()
+    const created = (
+      await create({ startDate: '2026-12-05', categoryId: category.id })
+    ).json<Rule>()
+    expect(created.categoryId).toBe(category.id)
+    expect((await rules())[0]!.categoryId).toBe(category.id)
+
+    const keep = await call(
+      'PUT',
+      `/api/recurring/${created.id}`,
+      rule({ categoryId: category.id }),
+    )
+    expect(keep.json<Rule>().categoryId).toBe(category.id)
+    on('2027-01-05')
+    expect((await expenses()).map((e) => e.categoryId)).toEqual([category.id, category.id])
+
+    const cleared = await call('PUT', `/api/recurring/${created.id}`, rule())
+    expect(cleared.json<Rule>().categoryId).toBeNull()
   })
 
   it('só lança quando o dia chega, em qualquer tela que leia as faturas', async () => {

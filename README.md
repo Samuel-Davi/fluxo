@@ -26,10 +26,12 @@ _Todos os dados das capturas são fictícios._
 - **Cofrinho da fatura**: quanto já está guardado, quanto falta, e o rendimento anotado no pagamento.
 - **Busca de gastos** por texto, cartão e período, sem ligar para acento.
 - **Ordem dos cartões** no Início escolhida por você, igual em todos os aparelhos.
-- **Quem te deve**, com quitação parcial, que pode ser removida, e atalho que abre a fatura já filtrada.
+- **Análise**: quem te deve no total e por cartão, com o que cada pessoa gasta, os maiores gastos e a mudança mês a mês, com filtros por cartão, pessoa e categoria.
+- **Categorias**: cada gasto novo recebe a do último gasto de mesma descrição, e os antigos são classificados em lote, sem IA.
+- **Quem te deve** no Início, com o total de cada pessoa, quitação parcial, que pode ser removida, e atalho que abre a fatura já filtrada.
 - **Alterar, remover e desfazer** a última ação, com registro de auditoria.
-- **Cartões e pessoas** cadastrados, editados e arquivados pela própria web.
-- **Entradas** (renda) e relatório de gastos por estabelecimento, categoria ou pessoa (o relatório ainda só na API).
+- **Cadastros**: cartões e pessoas podem ser adicionados, editados e arquivados pela própria web; categorias, adicionadas e renomeadas.
+- **Entradas** (renda) e relatório de gastos por estabelecimento, categoria ou pessoa em um período (o relatório ainda só na API).
 - Web responsiva e instalável (PWA), com tema claro e escuro e opção de ocultar valores.
 
 ## Arquitetura

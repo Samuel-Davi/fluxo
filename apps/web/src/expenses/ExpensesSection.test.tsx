@@ -49,6 +49,41 @@ describe('gastos', () => {
     expect(screen.getByRole('listitem').textContent).toContain('2x')
   })
 
+  it('tocar num gasto mostra a compra, e a falha deixa tentar de novo', async () => {
+    let fail = true
+    openApp('/gastos', {
+      'GET /api/expenses': list,
+      'GET /api/expenses/e1': () =>
+        Promise.resolve(
+          fail
+            ? { status: 500, body: { error: { code: 'X', message: 'Falhou.' } } }
+            : detail([{ personId: 'p2', personName: 'Ana', amountCents: 5000 }]),
+        ),
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('Mercado'))
+    expect((await screen.findByRole('alert')).textContent).toBe('Falhou.')
+    fail = false
+    await user.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(await screen.findByText('Ana')).toBeDefined()
+    expect(screen.getByText('Sem categoria')).toBeDefined()
+  })
+
+  it('editar fecha o detalhe aberto, que teria o dado antigo', async () => {
+    openApp('/gastos', {
+      'GET /api/expenses': list,
+      'GET /api/expenses/e1': detail([{ personId: 'p1', personName: 'Eu', amountCents: 5000 }]),
+      'PATCH /api/expenses/e1': { status: 200, body: {} },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('Mercado'))
+    await screen.findByText('Divisão da compra')
+    await user.click(screen.getByRole('button', { name: 'Editar' }))
+    await user.click(await screen.findByRole('button', { name: 'Salvar' }))
+    await screen.findByText('Gasto alterado.')
+    expect(screen.queryByText('Divisão da compra')).toBeNull()
+  })
+
   it('na linha do tempo, cada dia aparece uma vez', async () => {
     const at = (id: string, purchaseDate: string) => ({ ...expense, id, purchaseDate })
     openApp('/gastos', {

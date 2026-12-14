@@ -105,3 +105,22 @@ export const listExpensesQuery = periodQuery.extend({
   offset: offsetField,
 })
 export type ListExpensesQuery = z.infer<typeof listExpensesQuery>
+
+// Gastos sem categoria, agrupados pela descrição, para classificar de uma vez.
+export const uncategorizedGroup = z.object({
+  key: z.string(),
+  description: z.string(),
+  count: z.number().int(),
+  totalCents: z.number().int(),
+  lastDate: z.iso.date(),
+  ids: z.array(z.string()),
+})
+export type UncategorizedGroup = z.infer<typeof uncategorizedGroup>
+
+export const categorizeInput = z.object({
+  categoryId: z.uuid(),
+  ids: z.array(z.uuid()).min(1).max(5000),
+})
+export type CategorizeInput = z.infer<typeof categorizeInput>
+
+export const categorizeResponse = z.object({ count: z.number().int() })

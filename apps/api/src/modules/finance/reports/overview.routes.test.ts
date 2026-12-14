@@ -8,8 +8,14 @@ type Overview = Totals & {
   month: string
   cards: (Totals & { invoiceId: string; cardName: string; dueDate: string })[]
   owed: {
+    month: string
     totalCents: number
-    debts: { personName: string; cardName: string; dueDate: string; missingCents: number }[]
+    people: {
+      personId: string
+      personName: string
+      totalCents: number
+      invoices: { invoiceId: string; cardId: string; dueDate: string; missingCents: number }[]
+    }[]
   }
   weeks: { startDay: number; endDay: number; totalCents: number }[]
 }
@@ -59,7 +65,7 @@ describe('resumo geral', () => {
     expect(await names()).toEqual(['Cartão Fictício', 'Outro', 'Terceiro'])
   })
 
-  it('quem te deve: uma dívida por pessoa e fatura, só dos outros', async () => {
+  it('uma linha por pessoa, com o total e as faturas dela', async () => {
     const ana = await ctx.me.person('Ana')
     const eu = (await ctx.me.expense({ purchaseDate: '2099-03-01' })).shares[0]!.personId
     await ctx.me.expense({
@@ -77,18 +83,50 @@ describe('resumo geral', () => {
 
     const [invoice] = (await overview()).cards
     expect((await overview()).owed).toMatchObject({
+      month: '2099-03',
       totalCents: 700,
-      debts: [
-        { personId: ana, cardName: 'Outro', dueDate: '2099-03-27', missingCents: 450 },
+      people: [
         {
           personId: ana,
           personName: 'Ana',
-          invoiceId: invoice!.invoiceId,
-          cardId: ctx.me.cardId,
-          missingCents: 250,
+          totalCents: 700,
+          invoices: [
+            { invoiceId: invoice!.invoiceId, cardId: ctx.me.cardId, missingCents: 250 },
+            { cardId: other, dueDate: '2099-03-27', missingCents: 450 },
+          ],
         },
       ],
     })
+  })
+
+  it('inclui fatura vencida que ainda não foi paga', async () => {
+    const ana = await ctx.me.person('Ana')
+    const eu = (await ctx.me.expense({ purchaseDate: '2099-03-01' })).shares[0]!.personId
+    const split = { mode: 'equal', personIds: [eu, ana] }
+    await ctx.me.expense({ totalCents: 600, purchaseDate: '2020-01-01', split })
+    await ctx.me.expense({ totalCents: 500, purchaseDate: '2099-03-01', split })
+
+    const { owed } = await overview()
+    expect(owed.totalCents).toBe(550)
+    expect(owed.people[0]!.invoices.map((i) => [i.dueDate.slice(0, 7), i.missingCents])).toEqual([
+      ['2020-01', 300],
+      ['2099-03', 250],
+    ])
+  })
+
+  it('o total é o mesmo da análise', async () => {
+    const ana = await ctx.me.person('Ana')
+    const eu = (await ctx.me.expense({ purchaseDate: '2099-03-01' })).shares[0]!.personId
+    const split = { mode: 'equal', personIds: [eu, ana] }
+    await ctx.me.expense({ totalCents: 600, purchaseDate: '2020-01-01', split })
+    await ctx.me.expense({ totalCents: 500, purchaseDate: '2099-03-01', split })
+    await ctx.me.expense({ totalCents: 800, purchaseDate: '2099-05-01', split }) // depois do mês
+
+    const { body } = await ctx.me.call<{ debts: { untilMonth: { totalCents: number } } }>(
+      'GET',
+      '/api/reports/analysis',
+    )
+    expect((await overview()).owed.totalCents).toBe(body.debts.untilMonth.totalCents)
   })
 
   it('gastos do mês por semana, sem os removidos', async () => {
@@ -113,7 +151,7 @@ describe('resumo geral', () => {
     expect(await overview()).toMatchObject({
       totalCents: 0,
       cards: [],
-      owed: { totalCents: 0, debts: [] },
+      owed: { totalCents: 0, people: [] },
     })
     expect((await ctx.app.inject({ method: 'GET', url: '/api/overview' })).statusCode).toBe(401)
   })

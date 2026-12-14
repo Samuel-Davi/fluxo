@@ -77,6 +77,7 @@ async function toResponses(tx: Tx | PrismaClient, userId: string, rules: Recurri
         cardName: card.name,
         cardArchived: card.archivedAt !== null,
         description: template.description,
+        categoryId: template.categoryId ?? null,
         totalCents: template.totalCents,
         dayOfMonth: rule.dayOfMonth,
         nextDate: toDateText(rule.nextDate),

@@ -1,12 +1,21 @@
 import {
   accountResponse,
   categoryResponse,
+  categorySuggestion,
   createCategoryInput,
   listCategoriesQuery,
+  renameCategoryInput,
 } from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { createCategory, listAccounts, listCategories } from './catalog.repository.js'
+import {
+  categorySuggestions,
+  createCategory,
+  createDefaultCategories,
+  listAccounts,
+  listCategories,
+  renameCategory,
+} from './catalog.repository.js'
 
 // Contas e categorias. As respostas são filtradas pelos schemas.
 export const catalogRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
@@ -49,6 +58,44 @@ export const catalogRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
     },
     async (request, reply) =>
       reply.status(201).send(await createCategory(app.prisma, request.user.id, request.body)),
+  )
+
+  app.get(
+    '/categories/suggestions',
+    {
+      schema: {
+        tags: ['categories'],
+        summary: 'Sugere a categoria de cada descrição, pelo histórico',
+        response: { 200: z.array(categorySuggestion) },
+      },
+    },
+    (request) => categorySuggestions(app.prisma, request.user.id),
+  )
+
+  app.post(
+    '/categories/defaults',
+    {
+      schema: {
+        tags: ['categories'],
+        summary: 'Cria as categorias de gasto que faltam e devolve todas',
+        response: { 200: z.array(categoryResponse) },
+      },
+    },
+    (request) => createDefaultCategories(app.prisma, request.user.id),
+  )
+
+  app.patch(
+    '/categories/:id',
+    {
+      schema: {
+        tags: ['categories'],
+        summary: 'Renomeia uma categoria',
+        params: z.object({ id: z.uuid() }),
+        body: renameCategoryInput,
+        response: { 200: categoryResponse },
+      },
+    },
+    (request) => renameCategory(app.prisma, request.user.id, request.params.id, request.body),
   )
 
   done()

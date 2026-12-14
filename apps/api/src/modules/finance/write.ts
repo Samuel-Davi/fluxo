@@ -12,6 +12,7 @@ export type AuditEntry = {
     | 'RecurringRule'
     | 'Invoice'
     | 'FloatDeposit'
+    | 'Classification'
   entityId: string
   action: 'create' | 'update' | 'delete' | 'undo'
   payload?: Prisma.InputJsonValue
