@@ -6,6 +6,7 @@ type Table = { totalCents: number; people: { personName: string }[] }
 type Analysis = {
   month: string
   spent: { totalCents: number }
+  uncategorizedCount: number
   owed: { totalCents: number }
   debts: { untilMonth: Table; all: Table }
   top: {
@@ -193,5 +194,18 @@ describe('análise de gastos e dívidas', () => {
     expect((await ctx.app.inject({ method: 'GET', url: '/api/reports/analysis' })).statusCode).toBe(
       401,
     )
+  })
+
+  it('conta os sem categoria sem olhar filtros nem mês', async () => {
+    const other = await ctx.me.card('Outro', 20, 27)
+    const market = await category('Mercado')
+    await ctx.me.expense({ purchaseDate: '2026-12-01' })
+    await ctx.me.expense({ cardId: other, purchaseDate: '2024-01-01' })
+    await ctx.me.expense({ categoryId: market })
+
+    const plain = await analysis('?month=2026-12')
+    const filtered = await analysis(`?month=2026-12&cardId=${other}&categoryId=${market}`)
+    expect(plain.body.uncategorizedCount).toBe(2)
+    expect(filtered.body.uncategorizedCount).toBe(2)
   })
 })

@@ -62,5 +62,6 @@ export const analysisResponse = z.object({
   ),
   months: z.array(z.object({ month: z.string(), totalCents: cents, cells: z.array(cents) })),
   top: z.array(topExpense),
+  uncategorizedCount: z.number().int(), // todos os sem categoria, sem filtros nem mês
 })
 export type AnalysisResponse = z.infer<typeof analysisResponse>

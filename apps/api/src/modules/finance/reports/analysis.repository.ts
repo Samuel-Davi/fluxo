@@ -140,5 +140,8 @@ export async function analysis(
     month: chosen,
     ...analyze(await shareRows(prisma, userId, active), chosen),
     top: await topExpenses(prisma, userId, chosen, active),
+    uncategorizedCount: await prisma.transaction.count({
+      where: { userId, kind: 'CARD_EXPENSE', deletedAt: null, categoryId: null },
+    }),
   }
 }

@@ -110,7 +110,7 @@ describe('analyze: gráficos', () => {
           categoryName: `Cat ${n}`,
         }),
       ),
-      ...[7, 8, 9, 10].map((n) =>
+      ...[7, 8, 9, 10, 11, 12, 13, 14].map((n) =>
         row({ categoryId: `c${n}`, categoryName: `Cat ${n}`, amountCents: n }),
       ),
     ]
@@ -119,7 +119,7 @@ describe('analyze: gráficos', () => {
     expect(result.people[0]).toEqual({ key: 'eu', label: 'Eu' })
     expect(result.people.map((p) => p.key)).toEqual(['eu', 'p6', 'p5', 'p4', 'p3', 'others'])
     expect(result.people.at(-1)).toEqual({ key: 'others', label: 'Outras pessoas' })
-    expect(result.categories).toHaveLength(9)
+    expect(result.categories).toHaveLength(13)
     expect(result.categories.at(-1)).toMatchObject({ key: 'others', label: 'Outras' })
     for (const line of [...result.categories, ...result.months]) {
       expect(line.cells.reduce((a, b) => a + b, 0)).toBe(line.totalCents)

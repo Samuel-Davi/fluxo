@@ -62,6 +62,7 @@ const body: Analysis = {
       people: ['Ana', 'Eu'],
     },
   ],
+  uncategorizedCount: 0,
 }
 export const analysis = { status: 200, body }
 
@@ -79,5 +80,6 @@ export const emptyAnalysis = {
     categories: [],
     months: body.months.map(({ month }) => ({ month, totalCents: 0, cells: [] })),
     top: [],
+    uncategorizedCount: 0,
   } satisfies Analysis,
 }

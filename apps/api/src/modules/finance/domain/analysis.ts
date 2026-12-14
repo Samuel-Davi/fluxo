@@ -48,7 +48,7 @@ export type OwedPerson = {
 }
 
 const MAX_OTHER_PEOPLE = 4
-const MAX_CATEGORIES = 8
+const MAX_CATEGORIES = 12
 const MONTHS_SHOWN = 6
 
 const monthOf = (row: ShareRow) => row.dueDate.slice(0, 7)
