@@ -78,25 +78,32 @@ O período é o mesmo de "Até janeiro" na Análise, usando o mês inicial. Assi
 A API já aceita categoria no gasto; falta a web, e nenhum gasto tem uma.
 
 - **No gasto e no gasto constante:** campo Categoria, opcional, com "Nova categoria…" ali mesmo. Editar uma constante hoje regrava o modelo inteiro; a resposta da API passa a trazer a categoria, para a edição não apagá-la.
-- **Classificar gastos (`/classificar`):** lista os gastos sem categoria, com busca, seleção de vários (ou de todos os mostrados) e a categoria a aplicar. Chega-se por um aviso na Análise, "12 gastos sem categoria". Mudar a categoria não mexe em parcelas nem quitações.
+- **Sugestão pelo histórico:** num gasto novo, o campo se preenche com a categoria da compra mais recente de mesma descrição. Maiúsculas, acentos e espaços a mais não contam. A escolha feita à mão nunca é trocada, e sem histórico o campo fica vazio. Ao editar, nada é sugerido.
+- **Classificar gastos (`/classificar`):** lista os gastos sem categoria agrupados por descrição, com busca, seleção de vários (ou de todos os mostrados) e a categoria a aplicar. Chega-se por um aviso na Análise, "12 gastos sem categoria". Mudar a categoria não mexe em parcelas nem quitações.
 - **Desfazer** reverte a classificação em lote de uma vez.
 - **Cadastros:** lista de categorias, com adicionar e renomear.
+- **Categorias iniciais:** enquanto não houver nenhuma de gasto, um botão cria as dez sugeridas: Transporte, Comer fora, Mercado, Casa, Assinaturas, Educação, Eletrônicos, Lazer, Pessoal e Dívidas. Dívidas separa parcelamento de fatura, que paga gasto antigo, do consumo novo.
+- **Gráfico:** mostra até 12 categorias antes de juntar o resto em "Outras" (eram 8), para caberem as dez e "Sem categoria".
 
 Classificar um gasto lançado por uma constante não muda a constante. Para os próximos meses, a categoria é escolhida nela.
 
+**Alternativas para o gasto novo (decisão de 14/12/2026):** escolher sempre à mão é mais simples, mas pede um toque em todo gasto; regras fixas por palavra erram quando a mesma marca vende coisas diferentes e pedem outra tela. O Samuel escolheu o histórico, que não usa IA nem pede manutenção.
+
 ## Como fica por dentro
 
-| Rota                         | O que faz                                                                                      |
-| ---------------------------- | ---------------------------------------------------------------------------------------------- |
-| `GET /api/reports/analysis`  | `month`, `cardId`, `categoryId` (ou `none`), `personId`, todos opcionais. Devolve a tela toda. |
-| `GET /api/overview`          | `owed` agrupado por pessoa, com as faturas dentro.                                             |
-| `GET /api/expenses`          | Novo filtro `categoryId` (ou `none`).                                                          |
-| `PUT /api/expenses/category` | Aplica uma categoria (ou nenhuma) a até 100 gastos, numa transação.                            |
-| `PATCH /api/categories/:id`  | Renomeia.                                                                                      |
+| Rota                              | O que faz                                                                                      |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `GET /api/reports/analysis`       | `month`, `cardId`, `categoryId` (ou `none`), `personId`, todos opcionais. Devolve a tela toda. |
+| `GET /api/overview`               | `owed` agrupado por pessoa, com as faturas dentro.                                             |
+| `GET /api/categories/suggestions` | Categoria mais recente de cada descrição.                                                      |
+| `GET /api/expenses/uncategorized` | Gastos sem categoria, agrupados por descrição.                                                 |
+| `POST /api/expenses/categorize`   | Aplica uma categoria a vários gastos sem categoria, numa transação.                            |
+| `POST /api/categories/defaults`   | Cria as categorias sugeridas que faltam.                                                       |
+| `PATCH /api/categories/:id`       | Renomeia.                                                                                      |
 
 - **Consulta:** uma só, que soma parte e quitado por mês, cartão, categoria e pessoa no Postgres, como `listInvoices` já faz. Os maiores gastos são uma segunda consulta. Todas filtram por `userId`.
 - **Cálculo:** `domain/analysis.ts`, puro, recebe essas linhas e devolve os números da tela. O Início usa a mesma função para a dívida.
-- **Desfazer em lote:** um registro de auditoria só, com a categoria anterior de cada gasto.
+- **Desfazer em lote:** um registro de auditoria só, com os gastos alterados; todos voltam a ficar sem categoria.
 - **Gráficos:** CSS e HTML, como o do Início, sem biblioteca nova.
 - **Banco:** nenhuma migration prevista. Índice novo, só medindo antes (ADR 0013).
 
@@ -118,8 +125,8 @@ Um PR só (decisão de 14/12/2026), feito em duas partes:
 
 ## Regras de domínio
 
-Aprovar este desenho autoriza escrever `domain/analysis.ts` e seus testes, como exceção à regra do `CLAUDE.md`, do mesmo jeito que no desenho de constantes e float.
+Aprovar este desenho autoriza escrever `domain/analysis.ts`, `domain/classification.ts` e seus testes, como exceção à regra do `CLAUDE.md`, do mesmo jeito que no desenho de constantes e float.
 
 ## Fora do escopo
 
-Orçamento por categoria, previsão de gastos, exportação, entradas na análise, gasto fora do cartão, sugestão automática de categoria, subcategorias, excluir categoria, quitar direto na Análise e tools do agente.
+Orçamento por categoria, previsão de gastos, exportação, entradas na análise, gasto fora do cartão, sugestão de categoria por IA ou por regras, subcategorias, excluir categoria, quitar direto na Análise e tools do agente.
