@@ -53,6 +53,7 @@ const body: Analysis = {
   top: [
     {
       installmentId: 'n1',
+      expenseId: 'e1',
       description: 'Notebook',
       purchaseDate: '2026-12-05',
       cardName: 'BB',

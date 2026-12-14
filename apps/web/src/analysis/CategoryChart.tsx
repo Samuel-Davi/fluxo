@@ -1,11 +1,15 @@
 import { monthName } from '../lib/date.js'
 import type { Analysis } from '../lib/types.js'
 import { useHideValues, useMoney } from '../ui/hideValues.js'
+import { Expand } from '../ui/Expand.js'
+import { CategoryExpenses } from './CategoryExpenses.js'
 import { Legend, Parts, SeriesTable } from './series.js'
 
-type Props = Pick<Analysis, 'month' | 'people' | 'categories'>
+type Props = Pick<Analysis, 'month' | 'people' | 'categories'> & {
+  expensesPath: (categoryId: string) => string
+}
 
-export function CategoryChart({ month, people, categories }: Props) {
+export function CategoryChart({ month, people, categories, expensesPath }: Props) {
   const money = useMoney()
   const { hidden } = useHideValues()
   const name = monthName(month).toLowerCase()
@@ -20,19 +24,33 @@ export function CategoryChart({ month, people, categories }: Props) {
         <>
           <Legend people={people} />
           <ul className="lines">
-            {categories.map(({ key, label, totalCents, cells }) => (
-              <li key={key}>
-                <span>{label}</span>
-                <strong>{money(totalCents)}</strong>
-                <div
-                  className="stack"
-                  aria-hidden="true"
-                  style={{ width: hidden ? '50%' : `${(totalCents * 100) / max}%` }}
-                >
-                  <Parts people={people} cells={cells} />
-                </div>
-              </li>
-            ))}
+            {categories.map(({ key, label, totalCents, cells }) => {
+              const line = (
+                <>
+                  <span>{label}</span>
+                  <strong>{money(totalCents)}</strong>
+                  <div
+                    className="stack"
+                    aria-hidden="true"
+                    style={{ width: hidden ? '50%' : `${(totalCents * 100) / max}%` }}
+                  >
+                    <Parts people={people} cells={cells} />
+                  </div>
+                </>
+              )
+              return (
+                <li key={key}>
+                  {/* "Outras" junta várias categorias: não há um filtro para abrir. */}
+                  {key === 'others' ? (
+                    line
+                  ) : (
+                    <Expand summary={line}>
+                      <CategoryExpenses path={expensesPath(key)} />
+                    </Expand>
+                  )}
+                </li>
+              )
+            })}
           </ul>
           <SeriesTable
             caption={`Gastos de ${name} por categoria e pessoa`}

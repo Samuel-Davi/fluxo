@@ -16,6 +16,10 @@ export const analysisQuery = z.object({
 })
 export type AnalysisQuery = z.infer<typeof analysisQuery>
 
+// Os gastos de uma categoria num mês, abertos a partir do gráfico.
+export const analysisExpensesQuery = analysisQuery.required({ month: true, categoryId: true })
+export type AnalysisExpensesQuery = z.infer<typeof analysisExpensesQuery>
+
 const debtTable = z.object({
   totalCents: cents,
   cards: z.array(z.object({ cardId: z.string(), cardName: z.string(), totalCents: cents })),
@@ -29,7 +33,8 @@ const debtTable = z.object({
   ),
 })
 
-const topExpense = z.object({
+export const topExpense = z.object({
+  expenseId: z.string(),
   installmentId: z.string(),
   description: z.string(),
   purchaseDate: z.iso.date(),

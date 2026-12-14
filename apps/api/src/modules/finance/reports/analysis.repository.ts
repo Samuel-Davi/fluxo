@@ -1,4 +1,4 @@
-import type { AnalysisQuery, AnalysisResponse } from '@fluxo/shared'
+import type { AnalysisExpensesQuery, AnalysisQuery, AnalysisResponse } from '@fluxo/shared'
 import { Prisma, type PrismaClient } from '../../../generated/prisma/client.js'
 import { analyze, initialMonth, type ShareRow } from '../domain/analysis.js'
 import { listInvoices } from '../invoices/invoices.repository.js'
@@ -8,6 +8,7 @@ import { currentInvoices } from './current-invoices.js'
 type Filters = { cardId?: string; categoryId?: string; personId?: string }
 
 const TOP_LIMIT = 10
+const CATEGORY_LIMIT = 200
 
 // Só gasto de cartão vivo do usuário; cada filtro é opcional ('none' = sem categoria).
 function conditions(userId: string, { cardId, categoryId, personId }: Filters) {
@@ -66,10 +67,12 @@ async function topExpenses(
   userId: string,
   month: string,
   filters: Filters,
+  limit: number,
 ): Promise<AnalysisResponse['top']> {
   const rows = await prisma.$queryRaw<
     {
       installmentId: string
+      expenseId: string
       description: string
       purchaseDate: string
       cardName: string
@@ -79,7 +82,7 @@ async function topExpenses(
       people: string[]
     }[]
   >`
-    SELECT i.id AS "installmentId", t.description,
+    SELECT i.id AS "installmentId", t.id AS "expenseId", t.description,
       to_char(t."purchaseDate", 'YYYY-MM-DD') AS "purchaseDate", c.name AS "cardName",
       i.number, t."installmentCount", SUM(s."amountCents")::bigint AS "amountCents",
       array_agg(DISTINCT pe.name) AS people
@@ -90,9 +93,9 @@ async function topExpenses(
     JOIN "Share" s ON s."installmentId" = i.id
     JOIN "Person" pe ON pe.id = s."personId"
     WHERE ${conditions(userId, filters)} AND to_char(inv."dueDate", 'YYYY-MM') = ${month}
-    GROUP BY i.id, t.description, t."purchaseDate", c.name, i.number, t."installmentCount"
+    GROUP BY i.id, t.id, t.description, t."purchaseDate", c.name, i.number, t."installmentCount"
     ORDER BY SUM(s."amountCents") DESC, t."purchaseDate" DESC, i.id
-    LIMIT ${TOP_LIMIT}`
+    LIMIT ${limit}`
   return rows.map((row) => ({
     ...row,
     amountCents: Number(row.amountCents),
@@ -118,14 +121,27 @@ async function assertOwned(prisma: PrismaClient, userId: string, filters: Filter
   }
 }
 
+// Sem as chaves vazias que o zod deixa nos campos opcionais.
+const activeFilters = (filters: Omit<AnalysisQuery, 'month'>) =>
+  Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== undefined)) as Filters
+
+/** Os gastos de uma categoria no mês, do maior para o menor. */
+export async function categoryExpenses(
+  prisma: PrismaClient,
+  userId: string,
+  { month, ...filters }: AnalysisExpensesQuery,
+): Promise<AnalysisResponse['top']> {
+  const active = activeFilters(filters)
+  await assertOwned(prisma, userId, active)
+  return topExpenses(prisma, userId, month, active, CATEGORY_LIMIT)
+}
+
 export async function analysis(
   prisma: PrismaClient,
   userId: string,
   { month, ...filters }: AnalysisQuery,
 ): Promise<AnalysisResponse> {
-  const active = Object.fromEntries(
-    Object.entries(filters).filter(([, value]) => value !== undefined),
-  ) as Filters
+  const active = activeFilters(filters)
   await assertOwned(prisma, userId, active)
 
   // O mês inicial olha as faturas sem filtro, para a tela não pular de mês ao filtrar.
@@ -139,7 +155,7 @@ export async function analysis(
   return {
     month: chosen,
     ...analyze(await shareRows(prisma, userId, active), chosen),
-    top: await topExpenses(prisma, userId, chosen, active),
+    top: await topExpenses(prisma, userId, chosen, active, TOP_LIMIT),
     uncategorizedCount: await prisma.transaction.count({
       where: { userId, kind: 'CARD_EXPENSE', deletedAt: null, categoryId: null },
     }),

@@ -73,6 +73,8 @@ Mês a mês                  colunas de 6 meses, divididas por pessoa
 
 O período é o mesmo de "Até janeiro" na Análise, usando o mês inicial. Assim os dois totais são iguais, e as faturas vencidas passam a aparecer.
 
+**Detalhes ao tocar (pedido de 14/12/2026):** tocar numa categoria do gráfico abre os gastos dela no mês, com os filtros da tela (até 200). Tocar num gasto, na Análise ou em Gastos, abre a compra inteira: categoria, loja, observação, divisão e parcelas. "Outras" não abre, porque junta várias categorias.
+
 ## 3. Categorias
 
 A API já aceita categoria no gasto; falta a web, e nenhum gasto tem uma.
@@ -91,15 +93,16 @@ Classificar um gasto lançado por uma constante não muda a constante. Para os p
 
 ## Como fica por dentro
 
-| Rota                              | O que faz                                                                                      |
-| --------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `GET /api/reports/analysis`       | `month`, `cardId`, `categoryId` (ou `none`), `personId`, todos opcionais. Devolve a tela toda. |
-| `GET /api/overview`               | `owed` agrupado por pessoa, com as faturas dentro.                                             |
-| `GET /api/categories/suggestions` | Categoria mais recente de cada descrição.                                                      |
-| `GET /api/expenses/uncategorized` | Gastos sem categoria, agrupados por descrição.                                                 |
-| `POST /api/expenses/categorize`   | Aplica uma categoria a vários gastos sem categoria, numa transação.                            |
-| `POST /api/categories/defaults`   | Cria as categorias sugeridas que faltam.                                                       |
-| `PATCH /api/categories/:id`       | Renomeia.                                                                                      |
+| Rota                                 | O que faz                                                                                      |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `GET /api/reports/analysis`          | `month`, `cardId`, `categoryId` (ou `none`), `personId`, todos opcionais. Devolve a tela toda. |
+| `GET /api/reports/analysis/expenses` | Gastos de uma categoria (ou `none`) num mês, com os mesmos filtros.                            |
+| `GET /api/overview`                  | `owed` agrupado por pessoa, com as faturas dentro.                                             |
+| `GET /api/categories/suggestions`    | Categoria mais recente de cada descrição.                                                      |
+| `GET /api/expenses/uncategorized`    | Gastos sem categoria, agrupados por descrição.                                                 |
+| `POST /api/expenses/categorize`      | Aplica uma categoria a vários gastos sem categoria, numa transação.                            |
+| `POST /api/categories/defaults`      | Cria as categorias sugeridas que faltam.                                                       |
+| `PATCH /api/categories/:id`          | Renomeia.                                                                                      |
 
 - **Consulta:** uma só, que soma parte e quitado por mês, cartão, categoria e pessoa no Postgres, como `listInvoices` já faz. Os maiores gastos são uma segunda consulta. Todas filtram por `userId`.
 - **Cálculo:** `domain/analysis.ts`, puro, recebe essas linhas e devolve os números da tela. O Início usa a mesma função para a dívida.

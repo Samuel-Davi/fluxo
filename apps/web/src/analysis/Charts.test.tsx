@@ -61,7 +61,9 @@ describe('gráficos da análise', () => {
   })
 
   it('a maior categoria ocupa a largura toda e as outras são proporcionais', () => {
-    render(<CategoryChart month={month} people={people} categories={categories} />)
+    render(
+      <CategoryChart expensesPath={String} month={month} people={people} categories={categories} />,
+    )
     const bars = stacks('Com o que gastam')
     expect(bars.map((bar) => bar.style.width)).toEqual(['100%', '50%'])
     // Parte zerada não é desenhada, e a cor continua sendo a da pessoa.
@@ -72,7 +74,9 @@ describe('gráficos da análise', () => {
   it('"Outras pessoas" usa sempre a sexta cor', () => {
     const withOthers = [people[0]!, { key: 'others', label: 'Outras pessoas' }]
     const line = { key: 'g1', label: 'Mercado', totalCents: 1000, cells: [700, 300] }
-    render(<CategoryChart month={month} people={withOthers} categories={[line]} />)
+    render(
+      <CategoryChart expensesPath={String} month={month} people={withOthers} categories={[line]} />,
+    )
     expect(colors(stacks('Com o que gastam')[0]!)).toEqual(['var(--series-1)', 'var(--series-6)'])
   })
 
@@ -95,7 +99,12 @@ describe('gráficos da análise', () => {
   it('com os valores ocultos, barras e colunas são iguais', () => {
     const { container } = render(
       <HideValuesContext.Provider value={{ hidden: true, toggle: () => {} }}>
-        <CategoryChart month={month} people={people} categories={categories} />
+        <CategoryChart
+          expensesPath={String}
+          month={month}
+          people={people}
+          categories={categories}
+        />
         <MonthChart people={people} months={months} />
         <TopExpenses month={month} top={top} />
       </HideValuesContext.Provider>,
@@ -129,6 +138,55 @@ describe('gráficos da análise', () => {
       'NotebookR$ 600,00BB · 2/10 · Ana, Eu · 05/12/2026',
       'FeiraR$ 45,00PicPay · Bruno · 05/12/2026',
     ])
+  })
+
+  it('tocar numa categoria abre os gastos dela, e num gasto, a compra inteira', async () => {
+    const notebook = top[0]!
+    const { calls } = openApp('/analise?pessoa=p2', {
+      'GET /api/reports/analysis?personId=p2': analysis,
+      'GET /api/reports/analysis/expenses?month=2027-01&categoryId=none&personId=p2': {
+        status: 200,
+        body: [{ ...notebook, installmentId: 'n9', description: 'Feira', amountCents: 4500 }],
+      },
+      'GET /api/expenses/e1': {
+        status: 200,
+        body: {
+          id: 'e1',
+          categoryName: null,
+          merchant: null,
+          note: 'Com garantia',
+          totalCents: 600000,
+          installmentCount: 2,
+          shares: [{ personId: 'p2', personName: 'Ana', amountCents: 600000 }],
+          installments: [
+            { id: 'i1', number: 1, amountCents: 300000, dueDate: '2026-12-10', shares: [] },
+            { id: 'i2', number: 2, amountCents: 300000, dueDate: '2027-01-10', shares: [] },
+          ],
+        },
+      },
+    })
+    const user = userEvent.setup()
+    const chart = within(await screen.findByRole('region', { name: 'Com o que gastam' }))
+    expect(calls.some((url) => url.includes('/expenses'))).toBe(false) // só busca ao tocar
+
+    await user.click(chart.getByText('Sem categoria', { selector: 'span' }))
+    await user.click(await chart.findByText('Feira'))
+    expect(await chart.findByText('Com garantia')).toBeDefined()
+    expect(
+      clean(chart.getByText(/2\/2 · vence 10\/01\/2027/).parentElement!.textContent),
+    ).toContain('R$ 3.000,00')
+
+    const biggest = within(screen.getByRole('region', { name: 'Maiores gastos do mês' }))
+    await user.click(biggest.getByText('Notebook'))
+    expect(await biggest.findByText('Divisão da compra')).toBeDefined()
+  })
+
+  it('"Outras" não abre, porque junta várias categorias', () => {
+    const line = { key: 'others', label: 'Outras', totalCents: 1000, cells: [700, 300, 0] }
+    render(
+      <CategoryChart expensesPath={String} month={month} people={people} categories={[line]} />,
+    )
+    expect(screen.getByText('Outras', { selector: 'span' }).closest('summary')).toBeNull()
   })
 
   it('sem gastos, avisa em vez de desenhar', async () => {

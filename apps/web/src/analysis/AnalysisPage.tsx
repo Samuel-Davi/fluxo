@@ -12,7 +12,7 @@ import { TopExpenses } from './TopExpenses.js'
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
-function analysisPath(month: string, filters: Record<FilterName, string>) {
+function analysisPath(month: string, filters: Record<FilterName, string>, resource = '') {
   const query = new URLSearchParams(
     Object.entries({
       month,
@@ -21,7 +21,7 @@ function analysisPath(month: string, filters: Record<FilterName, string>) {
       personId: filters.pessoa,
     }).filter(([, value]) => value),
   )
-  return `/api/reports/analysis${query.size > 0 ? `?${query}` : ''}`
+  return `/api/reports/analysis${resource}${query.size > 0 ? `?${query}` : ''}`
 }
 
 export function AnalysisPage() {
@@ -98,7 +98,14 @@ export function AnalysisPage() {
         )}
         {data && (
           <>
-            <CategoryChart month={data.month} people={data.people} categories={data.categories} />
+            <CategoryChart
+              month={data.month}
+              people={data.people}
+              categories={data.categories}
+              expensesPath={(categoria) =>
+                analysisPath(data.month, { ...filters, categoria }, '/expenses')
+              }
+            />
             <TopExpenses month={data.month} top={data.top} />
             <MonthChart people={data.people} months={data.months} />
           </>

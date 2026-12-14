@@ -149,6 +149,7 @@ describe('análise de gastos e dívidas', () => {
     expect(filtered.body.top).toEqual([
       {
         installmentId: expense.installments[0]!.id,
+        expenseId: expense.id,
         description: 'Jantar',
         purchaseDate: '2026-12-11',
         cardName: 'Cartão Fictício',
@@ -163,6 +164,37 @@ describe('análise de gastos e dívidas', () => {
       ['Jantar', 900, ['Ana', 'Eu']],
       ['Compra fictícia', 100, ['Eu']],
     ])
+  })
+
+  it('abre os gastos de uma categoria no mês, com os mesmos filtros', async () => {
+    const ana = await ctx.me.person('Ana')
+    const market = await category('Mercado')
+    const base = { purchaseDate: '2026-12-01' }
+    const eu = (await ctx.me.expense({ ...base, totalCents: 100 })).shares[0]!.personId
+    for (let n = 1; n <= 12; n++) {
+      await ctx.me.expense({ ...base, totalCents: n * 100, categoryId: market })
+    }
+    const shared = await ctx.me.expense({
+      ...base,
+      totalCents: 9000,
+      installmentCount: 3,
+      categoryId: market,
+      split: { mode: 'equal', personIds: [eu, ana] },
+    })
+    type Line = { expenseId: string; number: number; amountCents: number }
+    const open = (query: string) =>
+      ctx.me.call<Line[]>('GET', `/api/reports/analysis/expenses?${query}`)
+
+    const all = (await open(`month=2026-12&categoryId=${market}`)).body
+    expect(all).toHaveLength(13) // passa do limite dos maiores gastos
+    expect(all[0]).toMatchObject({ expenseId: shared.id, number: 1, amountCents: 3000 })
+    const total = (await analysis(`?month=2026-12&categoryId=${market}`)).body.spent.totalCents
+    expect(all.reduce((sum, line) => sum + line.amountCents, 0)).toBe(total)
+    expect((await open(`month=2026-12&categoryId=${market}&personId=${ana}`)).body).toMatchObject([
+      { expenseId: shared.id, amountCents: 1500 },
+    ])
+    expect((await open('month=2026-12&categoryId=none')).body).toMatchObject([{ amountCents: 100 }])
+    expect((await open('month=2026-12')).status).toBe(400)
   })
 
   it('não vê nem aceita dados de outro usuário', async () => {
@@ -186,6 +218,9 @@ describe('análise de gastos e dívidas', () => {
       const reply = await analysis(`?${filter}`)
       expect([reply.status, reply.code], filter).toEqual([404, 'NOT_FOUND'])
     }
+    const lines = `/api/reports/analysis/expenses?month=2026-12&categoryId=`
+    expect((await ctx.me.call('GET', lines + categoryId)).status).toBe(404)
+    expect((await ctx.me.call('GET', `${lines}none`)).body).toEqual([])
   })
 
   it('recusa mês inválido e pede login', async () => {
