@@ -3,5 +3,5 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": ["src", "prisma", "scripts", "*.config.ts"]
+  "include": ["src", "prisma", "scripts", "evals", "*.config.ts"]
 }

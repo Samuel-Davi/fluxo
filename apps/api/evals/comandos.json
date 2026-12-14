@@ -1,0 +1,198 @@
+[
+  {
+    "text": "Jarvis, cadastre um gasto no cartão do Banco do Brasil de Uber para casa, 10,98, hoje, responsável eu.",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Banco do Brasil",
+        "description": "Uber para casa",
+        "amountCents": 1098
+      }
+    }
+  },
+  {
+    "text": "gastei 100 reais de tênis em 3 vezes no nubank",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Nubank",
+        "description": "tênis",
+        "amountCents": 10000,
+        "installments": 3
+      }
+    }
+  },
+  {
+    "text": "gastei 3 vezes de 100 no nubank",
+    "expect": null
+  },
+  {
+    "text": "não cadastre o gasto de 20 reais de pão",
+    "expect": null
+  },
+  {
+    "text": "cadastra um gasto no banco do brasil de uber para ufam, 11 e 49, hoje",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Banco do Brasil",
+        "description": "uber para ufam",
+        "amountCents": 1149
+      }
+    }
+  },
+  {
+    "text": "uber casa 12,50 no nubank",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Nubank",
+        "description": "uber casa",
+        "amountCents": 1250
+      }
+    }
+  },
+  {
+    "text": "gastei 23 reais no bk no picpay",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "PicPay",
+        "description": "bk",
+        "amountCents": 2300
+      }
+    }
+  },
+  {
+    "text": "lança no bb 18 e 75 do mercadinho ontem",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Banco do Brasil",
+        "description": "mercadinho",
+        "amountCents": 1875,
+        "date": "2026-03-14"
+      }
+    }
+  },
+  {
+    "text": "coloca 15 reais de lavanderia no roxinho",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Nubank",
+        "description": "lavanderia",
+        "amountCents": 1500
+      }
+    }
+  },
+  {
+    "text": "gastei trinta e dois reais de almoço no nubank anteontem",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Nubank",
+        "description": "almoço",
+        "amountCents": 3200,
+        "date": "2026-03-13"
+      }
+    }
+  },
+  {
+    "text": "uber centro, nove e noventa, cartão nubank",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Nubank",
+        "description": "uber centro",
+        "amountCents": 990
+      }
+    }
+  },
+  {
+    "text": "comprei um monitor de 600 reais em 6 vezes no banco do brasil",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Banco do Brasil",
+        "description": "monitor",
+        "amountCents": 60000,
+        "installments": 6
+      }
+    }
+  },
+  {
+    "text": "adiciona uma compra de 45,90 na farmácia no picpay dia 10",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "PicPay",
+        "description": "farmácia",
+        "amountCents": 4590,
+        "date": "2026-03-10"
+      }
+    }
+  },
+  {
+    "text": "registra 89 reais de supermercado no bb responsável Ana",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Banco do Brasil",
+        "description": "supermercado",
+        "amountCents": 8900,
+        "person": "Ana"
+      }
+    }
+  },
+  {
+    "text": "pizza 54 reais no nubank, quem paga é o Bruno",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Nubank",
+        "description": "pizza",
+        "amountCents": 5400,
+        "person": "Bruno"
+      }
+    }
+  },
+  {
+    "text": "bota aí 7 conto de açaí no roxinho",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Nubank",
+        "description": "açaí",
+        "amountCents": 700
+      }
+    }
+  },
+  {
+    "text": "paguei 40 reais de barbearia no nubank",
+    "expect": {
+      "tool": "create_card_expense",
+      "args": {
+        "card": "Nubank",
+        "description": "barbearia",
+        "amountCents": 4000
+      }
+    }
+  },
+  {
+    "text": "quanto eu gastei de uber esse mês?",
+    "expect": null
+  },
+  {
+    "text": "paga a fatura do nubank",
+    "expect": null
+  },
+  {
+    "text": "gastei 20 reais no pix com lanche",
+    "expect": null
+  },
+  {
+    "text": "apaga o último gasto",
+    "expect": null
+  }
+]
