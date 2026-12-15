@@ -66,7 +66,7 @@ async function describeEntry(tx: Tx, userId: string, entry: Entry): Promise<stri
   }
   if (entityType === 'SavingsBox') {
     const box = await tx.savingsBox.findFirst({ where: { id: entityId, userId } })
-    return `${action === 'create' ? 'a criação' : 'a mudança'} do cofrinho "${box?.name}"`
+    return `${action === 'create' ? 'a criação' : 'a mudança'} da caixinha "${box?.name}"`
   }
   if (entityType === 'SavingsPart') {
     const part = await tx.savingsPart.findFirst({ where: { id: entityId, userId } })
