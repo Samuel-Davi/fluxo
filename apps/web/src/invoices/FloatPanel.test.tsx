@@ -51,7 +51,7 @@ const routes = (extra: object = {}, floatPart: object | null = null) => {
     },
   }
 }
-const panel = () => screen.findByRole('region', { name: 'Cofrinho' })
+const panel = () => screen.findByRole('region', { name: 'Caixinha' })
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -177,7 +177,7 @@ describe('cofrinho da fatura', () => {
     await user.selectOptions(within(float).getByLabelText('Caixinha'), 'b2')
     await user.click(within(float).getByRole('button', { name: 'Confirmar' }))
 
-    expect(await screen.findByText('Cofrinho atualizado.')).toBeDefined()
+    expect(await screen.findByText('Caixinha atualizada.')).toBeDefined()
     expect(writes[0]).toMatchObject({ method: 'PUT', path: '/api/invoices/f1/float' })
     expect(writes[0]!.body).toMatchObject({ boxId: 'b2', amountCents: 40_000 })
   })
@@ -326,7 +326,7 @@ describe('cofrinho da fatura', () => {
       },
     })
     const deck = await screen.findByRole('region', { name: 'Seus cartões' })
-    expect(deck.textContent).toContain('No cofrinho')
+    expect(deck.textContent).toContain('Na caixinha')
     expect(deck.textContent).toContain('falta guardar')
     expect(deck.textContent).toContain('Paga em 02/01/2999')
   })

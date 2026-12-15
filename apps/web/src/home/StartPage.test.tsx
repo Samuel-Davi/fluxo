@@ -180,7 +180,7 @@ describe('início', () => {
     expect(await screen.findByRole('region', { name: 'Falta pagar' })).toBeDefined()
   })
 
-  it('o rodapé leva às sete telas', async () => {
+  it('o rodapé leva às telas principais', async () => {
     openApp('/', {})
     const main = within(await screen.findByRole('navigation', { name: 'Principal' }))
     expect(main.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
@@ -188,12 +188,26 @@ describe('início', () => {
       ['Faturas', '/faturas'],
       ['Análise', '/analise'],
       ['Novo gasto', '/gasto'],
-      ['Gastos', '/gastos'],
-      ['Entradas', '/entradas'],
-      ['Cofrinhos', '/cofrinhos'],
+      ['Extrato', '/gastos'],
+      ['Caixinhas', '/cofrinhos'],
     ])
     await userEvent.setup().click(main.getByRole('link', { name: 'Novo gasto' }))
     expect(await screen.findByLabelText('Valor (R$)')).toBeDefined()
     expect(main.getByRole('link', { name: 'Novo gasto' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('Extrato troca entre gastos e entradas e fica marcada nos dois', async () => {
+    openApp('/gastos', {
+      'GET /api/accounts': { status: 200, body: [{ id: 'a1', name: 'Conta', kind: 'CHECKING' }] },
+    })
+    const user = userEvent.setup()
+    const main = within(await screen.findByRole('navigation', { name: 'Principal' }))
+    const moves = within(screen.getByRole('navigation', { name: 'Extrato' }))
+    expect(moves.getByRole('link', { name: 'Gastos' }).getAttribute('aria-current')).toBe('page')
+
+    await user.click(moves.getByRole('link', { name: 'Entradas' }))
+    expect(await screen.findByRole('heading', { name: 'Nova entrada' })).toBeDefined()
+    expect(moves.getByRole('link', { name: 'Entradas' }).getAttribute('aria-current')).toBe('page')
+    expect(main.getByRole('link', { name: 'Extrato' }).getAttribute('aria-current')).toBe('page')
   })
 })

@@ -43,12 +43,12 @@ export function FloatPanel({ invoice, onChanged }: Props) {
         await api.fetch(`/api/invoices/${invoice.id}/pay`, send('POST', body))
       }
       setOpen(null)
-      onChanged(open === 'save' ? 'Cofrinho atualizado.' : 'Fatura paga.')
+      onChanged(open === 'save' ? 'Caixinha atualizada.' : 'Fatura paga.')
     })
   }
 
   return (
-    <section className="card" aria-label="Cofrinho">
+    <section className="card" aria-label="Caixinha">
       {invoice.paidOn ? (
         <p>
           Paga em {formatDate(invoice.paidOn)}
@@ -57,7 +57,7 @@ export function FloatPanel({ invoice, onChanged }: Props) {
       ) : (
         <>
           <p>
-            No cofrinho <strong>{money(invoice.savedCents)}</strong>
+            Na caixinha <strong>{money(invoice.savedCents)}</strong>
             {invoice.surplusCents > 0
               ? ` · sobra ${money(invoice.surplusCents)}`
               : ` · falta guardar ${money(invoice.toSaveCents)}`}

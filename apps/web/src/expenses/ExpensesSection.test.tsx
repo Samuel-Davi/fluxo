@@ -291,7 +291,7 @@ describe('gastos', () => {
     const tabs = within(screen.getByRole('navigation', { name: 'Principal' }))
     await user.click(tabs.getByRole('link', { name: 'Faturas' }))
     await screen.findByText('Nenhuma fatura ainda.')
-    await user.click(tabs.getByRole('link', { name: 'Gastos' }))
+    await user.click(tabs.getByRole('link', { name: 'Extrato' }))
     await screen.findByText('Mercado')
     expect(screen.queryByText('Gasto salvo.')).toBeNull()
   })
