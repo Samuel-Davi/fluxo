@@ -44,10 +44,19 @@ export async function createAccount(
   }
 }
 
-/** Arquiva a conta: some das listas, mas as entradas já lançadas continuam. */
+/** Arquiva a conta: some das listas, mas as entradas já lançadas continuam. Com cofrinho ativo, não. */
 export function archiveAccount(prisma: PrismaClient, userId: string, id: string) {
   return inUserTransaction(prisma, userId, async (tx) => {
     await ownedAccount(tx, userId, id)
+    const boxes = await tx.savingsBox.findMany({
+      where: { userId, accountId: id, archivedAt: null },
+      select: { name: true },
+      orderBy: { name: 'asc' },
+    })
+    if (boxes.length) {
+      const names = boxes.map((box) => box.name).join(', ')
+      throw new AppError(409, 'ACCOUNT_IN_USE', `Essa conta tem cofrinhos ativos: ${names}.`)
+    }
     await tx.account.update({ where: { id }, data: { archivedAt: new Date() } })
   })
 }

@@ -55,7 +55,7 @@ export const undoResponse = z.object({
     'Settlement',
     'RecurringRule',
     'Invoice',
-    'FloatDeposit',
+    'SavingsBox',
     'Classification',
   ]),
   entityId: z.string(),

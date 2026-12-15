@@ -13,16 +13,34 @@ type Invoice = {
   paidOn: string | null
   yieldCents: number | null
 }
-type Detail = Invoice & { deposits: { id: string; amountCents: number; date: string }[] }
+type Detail = Invoice & {
+  savingsBox: {
+    id: string
+    accountId: string | null
+    accountName: string | null
+    amountCents: number
+    updatedOn: string
+  } | null
+}
 type Overview = {
   cards: { savedCents: number; toSaveCents: number; paidOn: string | null }[]
   owed: { totalCents: number }
+}
+type Savings = {
+  totalCents: number
+  boxes: {
+    id: string
+    name: string
+    amountCents: number
+    accountName: string | null
+    invoice: { id: string; cardName: string; dueDate: string; toSaveCents: number } | null
+  }[]
 }
 
 describe('float: cofrinho e pagamento da fatura', () => {
   const ctx = useFinanceApp()
 
-  // Fatura de 100,00: 60,00 meus e 40,00 da Ana.
+  // Fatura de 100,00 (vence 10/01): 60,00 meus e 40,00 da Ana.
   async function setup() {
     const ana = await ctx.me.person('Ana')
     const mine = await ctx.me.expense({ totalCents: 6000 })
@@ -31,50 +49,89 @@ describe('float: cofrinho e pagamento da fatura', () => {
       split: { mode: 'equal', personIds: [ana] },
     })
     const [invoice] = (await ctx.me.call<Invoice[]>('GET', '/api/invoices')).body
-    return { id: invoice!.id, mine, hersShare: hers.installments[0]!.shares[0]!.id }
+    const account = (
+      await ctx.me.call<{ id: string }>('POST', '/api/accounts', { name: 'Conta Roxa' })
+    ).body.id
+    return { id: invoice!.id, account, mine, hersShare: hers.installments[0]!.shares[0]!.id }
   }
   const detail = async (id: string) =>
     (await ctx.me.call<Detail>('GET', `/api/invoices/${id}`)).body
-  const save = (id: string, amountCents: number) =>
-    ctx.me.call<{ id: string }>('POST', `/api/invoices/${id}/deposits`, { amountCents })
+  const save = (id: string, accountId: string, amountCents: number, extra: object = {}) =>
+    ctx.me.call<Detail>('PUT', `/api/invoices/${id}/savings`, {
+      accountId,
+      amountCents,
+      ...extra,
+    })
+  const savings = async () => (await ctx.me.call<Savings>('GET', '/api/savings')).body
   const pay = (id: string, body: object = {}) =>
     ctx.me.call('POST', `/api/invoices/${id}/pay`, body)
   const undo = () => ctx.me.call('POST', '/api/undo')
 
-  it('o cofrinho junta o que me pagaram e o que guardei', async () => {
-    const { id, hersShare } = await setup()
+  it('"no cofrinho" junta as quitações e o saldo, igual na lista e no início', async () => {
+    const { id, account, hersShare } = await setup()
     await ctx.me.settle(hersShare, 4000)
-    expect((await save(id, 2500)).status).toBe(201)
-    const invoice = await detail(id)
-    expect(invoice).toMatchObject({ savedCents: 6500, toSaveCents: 3500, surplusCents: 0 })
-    expect(invoice.deposits).toMatchObject([{ amountCents: 2500 }])
+    const reply = await save(id, account, 2500, { updatedOn: '2026-12-12' })
+    expect(reply.status).toBe(200)
+    expect(reply.body).toMatchObject({ savedCents: 6500, toSaveCents: 3500, surplusCents: 0 })
+    expect(reply.body.savingsBox).toEqual({
+      id: expect.any(String) as string,
+      accountId: account,
+      accountName: 'Conta Roxa',
+      amountCents: 2500,
+      updatedOn: '2026-12-12',
+    })
     const [listed] = (await ctx.me.call<Invoice[]>('GET', '/api/invoices')).body
     expect(listed).toMatchObject({ savedCents: 6500, toSaveCents: 3500 })
     const overview = (await ctx.me.call<Overview>('GET', '/api/overview')).body
     expect(overview.cards).toMatchObject([{ savedCents: 6500, toSaveCents: 3500 }])
   })
 
-  it('não guarda mais do que falta', async () => {
-    const { id } = await setup()
-    const reply = await save(id, 10_001)
-    expect([reply.status, reply.code]).toEqual([409, 'EXCEEDS_REMAINING'])
-    expect(await ctx.app.prisma.floatDeposit.count()).toBe(0)
+  it('criar pela fatura dá nome ao cofrinho e ele aparece nos cofrinhos', async () => {
+    const { id, account } = await setup()
+    await save(id, account, 2500)
+    expect(await savings()).toMatchObject({
+      totalCents: 2500,
+      boxes: [
+        {
+          name: 'Float Cartão Fictício · vence 10/01',
+          amountCents: 2500,
+          accountName: 'Conta Roxa',
+          invoice: { id, cardName: 'Cartão Fictício', dueDate: '2027-01-10', toSaveCents: 7500 },
+        },
+      ],
+    })
   })
 
-  it('remover um depósito e desfazer a remoção', async () => {
-    const { id } = await setup()
-    const deposit = (await save(id, 2500)).body
-    expect((await ctx.me.call('DELETE', `/api/deposits/${deposit.id}`)).status).toBe(204)
-    expect((await detail(id)).savedCents).toBe(0)
-    await undo()
-    expect((await detail(id)).savedCents).toBe(2500)
-    await undo() // agora a criação
-    expect((await detail(id)).savedCents).toBe(0)
+  it('segundo PUT troca o saldo do mesmo cofrinho', async () => {
+    const { id, account } = await setup()
+    const first = (await save(id, account, 2500)).body.savingsBox!
+    const second = (await save(id, account, 4000)).body
+    expect(second.savingsBox).toMatchObject({ id: first.id, amountCents: 4000 })
+    expect(second.savedCents).toBe(4000)
+    expect(await ctx.app.prisma.savingsBox.count()).toBe(1)
   })
 
-  it('pagar quita a minha parte, anota o rendimento e mantém a dívida dos outros', async () => {
-    const { id } = await setup()
-    await save(id, 6000)
+  it('saldo acima do total mostra sobra', async () => {
+    const { id, account } = await setup()
+    const reply = await save(id, account, 12_000)
+    expect(reply.status).toBe(200)
+    expect(reply.body).toMatchObject({ savedCents: 12_000, toSaveCents: 0, surplusCents: 2000 })
+  })
+
+  it('arquivado à mão: a fatura mostra só as quitações e o PUT o tira do arquivo', async () => {
+    const { id, account } = await setup()
+    const box = (await save(id, account, 2500)).body.savingsBox!
+    await ctx.me.call('POST', `/api/savings/${box.id}/archive`)
+    expect(await detail(id)).toMatchObject({ savedCents: 0, savingsBox: null })
+
+    const reply = await save(id, account, 3000)
+    expect(reply.body.savingsBox).toMatchObject({ id: box.id, amountCents: 3000 })
+    expect((await savings()).boxes).toMatchObject([{ id: box.id, amountCents: 3000 }])
+  })
+
+  it('pagar quita a minha parte, zera e arquiva o cofrinho; desfazer devolve tudo', async () => {
+    const { id, account } = await setup()
+    const box = (await save(id, account, 6000, { updatedOn: '2026-12-12' })).body.savingsBox!
     expect((await pay(id, { paidOn: '2027-01-08', yieldCents: 640 })).status).toBe(200)
     expect(await detail(id)).toMatchObject({
       paidOn: '2027-01-08',
@@ -83,29 +140,53 @@ describe('float: cofrinho e pagamento da fatura', () => {
       missingCents: 4000,
       savedCents: 0,
       toSaveCents: 0,
+      savingsBox: null,
     })
+    expect(await ctx.app.prisma.savingsBox.findUnique({ where: { id: box.id } })).toMatchObject({
+      amountCents: 0,
+    })
+    expect((await savings()).boxes).toEqual([])
     const overview = (await ctx.me.call<Overview>('GET', '/api/overview')).body
     expect(overview.owed.totalCents).toBe(4000)
-    expect((await pay(id)).code).toBe('ALREADY_PAID')
-    expect((await save(id, 100)).code).toBe('ALREADY_PAID')
+
+    expect((await undo()).status).toBe(200)
+    expect(await detail(id)).toMatchObject({ paidOn: null, yieldCents: null, paidCents: 0 })
+    expect(await ctx.app.prisma.savingsBox.findUnique({ where: { id: box.id } })).toMatchObject({
+      amountCents: 6000,
+      updatedOn: new Date('2026-12-12'),
+      archivedAt: null,
+    })
+    expect((await detail(id)).savingsBox).toMatchObject({ amountCents: 6000 })
   })
 
-  it('desfazer o pagamento reabre a fatura e as quitações que ele criou', async () => {
+  it('desfazer o pagamento sem cofrinho reabre a fatura', async () => {
     const { id } = await setup()
     await pay(id)
     expect((await undo()).status).toBe(200)
-    expect(await detail(id)).toMatchObject({ paidOn: null, yieldCents: null, paidCents: 0 })
+    expect(await detail(id)).toMatchObject({ paidOn: null, paidCents: 0 })
   })
 
-  it('outro usuário não alcança a fatura nem o depósito', async () => {
+  it('fatura paga não aceita cofrinho', async () => {
+    const { id, account } = await setup()
+    await pay(id)
+    expect((await pay(id)).code).toBe('ALREADY_PAID')
+    const reply = await save(id, account, 100)
+    expect([reply.status, reply.code]).toEqual([409, 'ALREADY_PAID'])
+  })
+
+  it('outro usuário não alcança a fatura', async () => {
     const { id } = await setup()
-    const deposit = (await save(id, 100)).body
     const other = await financeUser(ctx.app, 'b@example.com')
+    const theirs = (
+      await other.call<{ id: string }>('POST', '/api/accounts', { name: 'Conta Alheia' })
+    ).body.id
     const tries = [
-      await other.call('POST', `/api/invoices/${id}/deposits`, { amountCents: 100 }),
+      await other.call('PUT', `/api/invoices/${id}/savings`, {
+        accountId: theirs,
+        amountCents: 100,
+      }),
       await other.call('POST', `/api/invoices/${id}/pay`, {}),
-      await other.call('DELETE', `/api/deposits/${deposit.id}`),
     ]
-    expect(tries.map((r) => r.status)).toEqual([404, 404, 404])
+    expect(tries.map((r) => r.status)).toEqual([404, 404])
   })
 })

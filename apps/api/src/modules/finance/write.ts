@@ -29,7 +29,7 @@ export type AuditEntry = {
     | 'Category'
     | 'RecurringRule'
     | 'Invoice'
-    | 'FloatDeposit'
+    | 'SavingsBox'
     | 'Classification'
   entityId: string
   action: 'create' | 'update' | 'delete' | 'undo'

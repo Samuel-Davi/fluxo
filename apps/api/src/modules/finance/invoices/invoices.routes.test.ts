@@ -5,7 +5,7 @@ import { financeUser } from '../../../test/finance.js'
 type Totals = { totalCents: number; paidCents: number; missingCents: number }
 type Invoice = Totals & { id: string; cardName: string; dueDate: string; closingDate: string }
 type Detail = Invoice & {
-  deposits: unknown[]
+  savingsBox: unknown
   people: (Totals & { personId: string; personName: string })[]
   items: {
     installmentId: string
@@ -76,8 +76,8 @@ describe('faturas, quitação e ajuste de parcela', () => {
     const list = await invoices()
     expect(list).toHaveLength(3)
     for (const item of list) {
-      const { people, items, deposits, ...summary } = await detail(item.id)
-      expect(deposits).toEqual([])
+      const { people, items, savingsBox, ...summary } = await detail(item.id)
+      expect(savingsBox).toBeNull()
       expect(people.length).toBeGreaterThan(0)
       expect(items.length).toBeGreaterThan(0)
       expect(item).toEqual(summary)

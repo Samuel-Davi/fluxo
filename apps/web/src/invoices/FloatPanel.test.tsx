@@ -29,7 +29,7 @@ const routes = (extra: object = {}) => {
         ...current,
         people: [],
         items: [],
-        deposits: [{ id: 'd1', amountCents: 80_000, date: '2026-12-12' }],
+        savingsBox: null,
       },
     },
   }
@@ -105,19 +105,6 @@ describe('cofrinho da fatura', () => {
     expect(float.textContent).toContain('6,40')
     expect(within(float).queryByRole('button', { name: 'Guardar' })).toBeNull()
     expect(within(float).queryByRole('button', { name: 'Paguei a fatura' })).toBeNull()
-  })
-
-  it('remove um valor guardado', async () => {
-    const user = userEvent.setup()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    const { writes } = openApp('/faturas', {
-      ...routes(),
-      'DELETE /api/deposits/d1': { status: 204 },
-    })
-    await user.click(within(await panel()).getByRole('button', { name: 'Remover' }))
-    await waitFor(() =>
-      expect(writes[0]).toMatchObject({ method: 'DELETE', path: '/api/deposits/d1' }),
-    )
   })
 
   it('o Início mostra o cofrinho da fatura atual', async () => {

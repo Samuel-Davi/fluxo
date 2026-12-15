@@ -179,23 +179,10 @@ model Invoice {
   yieldCents  Int? // quanto o cofrinho rendeu, anotado no pagamento
 
   installments Installment[]
-  deposits     FloatDeposit[]
   savings      SavingsBox?
 
   @@unique([cardId, dueDate])
   @@index([userId, dueDate])
-}
-
-// Dinheiro meu guardado (no cofrinho) para pagar uma fatura.
-model FloatDeposit {
-  id          String   @id @default(uuid())
-  invoiceId   String
-  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  amountCents Int
-  date        DateTime @db.Date
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
-
-  @@index([invoiceId])
 }
 
 // Cofrinho: dinheiro guardado numa conta. Com `invoiceId`, é o float de uma fatura.

@@ -131,7 +131,28 @@ describe('categorias', () => {
       expect(await accounts()).toEqual([])
     })
 
-    it.todo('não arquiva conta com cofrinho ativo')
+    it('não arquiva conta com cofrinho ativo', async () => {
+      const account = (await createAccount('Conta Teste')).body
+      const box = (name: string) =>
+        ctx.me.call<{ id: string }>('POST', '/api/savings', {
+          name,
+          accountId: account.id,
+          amountCents: 1000,
+        })
+      await box('Emergência')
+      await box('Viagem')
+      const archived = (await box('Antigo')).body
+      await ctx.me.call('POST', `/api/savings/${archived.id}/archive`)
+
+      const reply = await ctx.me.call<{ error: { message: string } }>(
+        'POST',
+        `/api/accounts/${account.id}/archive`,
+      )
+      expect([reply.status, reply.code]).toEqual([409, 'ACCOUNT_IN_USE'])
+      expect(reply.body.error.message).toContain('Emergência, Viagem')
+      expect(reply.body.error.message).not.toContain('Antigo')
+      expect(await accounts()).toHaveLength(1)
+    })
 
     it('conta só com entradas arquiva normalmente', async () => {
       const account = (await createAccount('Conta Teste')).body

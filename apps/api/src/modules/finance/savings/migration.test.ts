@@ -5,15 +5,31 @@ import { createTestUser, resetDb, TEST_DATABASE_URL } from '../../../test/db.js'
 
 // O trecho da migration que copia os depósitos das faturas em aberto para cofrinhos.
 // As migrations já rodaram sobre o banco vazio; aqui o mesmo SQL roda sobre dados de verdade.
-const migration = readFileSync(
-  new URL('../../../../prisma/migrations/20261214200000_savings/migration.sql', import.meta.url),
-  'utf8',
-)
-const copySql = migration.split('-- copy:start')[1]!.split('-- copy:end')[0]!
+// A tabela FloatDeposit já saiu (20261214210000_drop_float_deposit): o teste a recria só para isso.
+const sql = (name: string) =>
+  readFileSync(
+    new URL(`../../../../prisma/migrations/${name}/migration.sql`, import.meta.url),
+    'utf8',
+  )
+const copySql = sql('20261214200000_savings').split('-- copy:start')[1]!.split('-- copy:end')[0]!
 
 const prisma = createPrismaClient(TEST_DATABASE_URL)
-afterAll(() => prisma.$disconnect())
-beforeEach(() => resetDb(prisma))
+const dropDeposits = () => prisma.$executeRawUnsafe('DROP TABLE IF EXISTS "FloatDeposit"')
+afterAll(async () => {
+  await dropDeposits()
+  await prisma.$disconnect()
+})
+beforeEach(async () => {
+  await dropDeposits()
+  await resetDb(prisma)
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE "FloatDeposit" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "invoiceId" TEXT NOT NULL REFERENCES "Invoice"("id") ON DELETE CASCADE,
+      "amountCents" INTEGER NOT NULL,
+      "date" DATE NOT NULL
+    )`)
+})
 
 describe('migração dos depósitos do float para cofrinhos', () => {
   it('fatura aberta vira um cofrinho; paga e sem depósitos não geram nada', async () => {
@@ -37,13 +53,11 @@ describe('migração dos depósitos do float para cofrinhos', () => {
     const open = await invoice('2026-12-17', 'OPEN')
     const paid = await invoice('2026-11-17', 'PAID')
     await invoice('2027-01-17', 'OPEN')
-    await prisma.floatDeposit.createMany({
-      data: [
-        { invoiceId: open.id, amountCents: 30_000, date: new Date('2026-12-01') },
-        { invoiceId: open.id, amountCents: 12_550, date: new Date('2026-12-05') },
-        { invoiceId: paid.id, amountCents: 99_000, date: new Date('2026-11-02') },
-      ],
-    })
+    await prisma.$executeRaw`
+      INSERT INTO "FloatDeposit" ("id", "invoiceId", "amountCents", "date") VALUES
+        (gen_random_uuid()::text, ${open.id}, 30000, '2026-12-01'),
+        (gen_random_uuid()::text, ${open.id}, 12550, '2026-12-05'),
+        (gen_random_uuid()::text, ${paid.id}, 99000, '2026-11-02')`
 
     await prisma.$executeRawUnsafe(copySql)
 

@@ -6,7 +6,6 @@ import { centsToInput, requireCents } from '../lib/money.js'
 import type { InvoiceDetail } from '../lib/types.js'
 import { useSubmit } from '../lib/useSubmit.js'
 import { useMoney } from '../ui/hideValues.js'
-import { RemoveButton } from '../ui/RemoveButton.js'
 
 type Props = { invoice: InvoiceDetail; onChanged: (text: string) => void }
 
@@ -52,22 +51,6 @@ export function FloatPanel({ invoice, onChanged }: Props) {
               ? ` · sobra ${money(invoice.surplusCents)}`
               : ` · falta guardar ${money(invoice.toSaveCents)}`}
           </p>
-          {invoice.deposits.length > 0 && (
-            <ul className="deposits">
-              {invoice.deposits.map((deposit) => (
-                <li key={deposit.id} className="row">
-                  <span>
-                    {formatDate(deposit.date)} · {money(deposit.amountCents)}
-                  </span>
-                  <RemoveButton
-                    path={`/api/deposits/${deposit.id}`}
-                    question="Remover esse valor do cofrinho?"
-                    onRemoved={() => onChanged('Valor removido.')}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
           {open === null ? (
             <div className="actions">
               {invoice.toSaveCents > 0 && (

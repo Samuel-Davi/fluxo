@@ -1,6 +1,7 @@
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
 import { syncDueDates } from '../invoices/dates.repository.js'
+import { revertSavingsBox, type BoxSnapshot } from '../savings/savings.repository.js'
 import { restoreSnapshot, type Snapshot } from '../transactions/snapshot.js'
 import { audit, inUserTransaction, toDate, type AuditEntry, type Tx } from '../write.js'
 
@@ -12,13 +13,16 @@ type Undoable = {
     | 'Settlement'
     | 'RecurringRule'
     | 'Invoice'
-    | 'FloatDeposit'
+    | 'SavingsBox'
     | 'Classification'
   entityId: string
 }
 
 type InvoicePayload =
-  | { settlementIds: string[] }
+  | {
+      settlementIds: string[]
+      savingsBox?: { id: string; amountCents: number; updatedOn: string; archivedAt: null }
+    }
   | { dates: { closingDate: string; dueDate: string } }
   | { installments: { id: string; invoiceId: string | null; dueDate: string }[] }
 
@@ -43,6 +47,14 @@ async function revertInvoice(tx: Tx, id: string, before: InvoicePayload) {
       where: { id },
       data: { status: 'OPEN', paidAt: null, yieldCents: null },
     })
+    // E o cofrinho ligado volta com o saldo de antes, fora do arquivo.
+    if (before.savingsBox) {
+      const { id: boxId, amountCents, updatedOn, archivedAt } = before.savingsBox
+      await tx.savingsBox.update({
+        where: { id: boxId },
+        data: { amountCents, updatedOn: toDate(updatedOn), archivedAt },
+      })
+    }
   }
 }
 
@@ -55,15 +67,8 @@ async function revert(
   // Quitação nasce e é removida; parcela só é ajustada; gasto e entrada também são alterados.
   if (entityType === 'Invoice') {
     await revertInvoice(tx, entityId, payload as InvoicePayload)
-  } else if (entityType === 'FloatDeposit') {
-    if (action === 'create') {
-      await tx.floatDeposit.delete({ where: { id: entityId } })
-    } else {
-      const before = payload as { invoiceId: string; amountCents: number; date: string }
-      await tx.floatDeposit.create({
-        data: { ...before, id: entityId, date: toDate(before.date) },
-      })
-    }
+  } else if (entityType === 'SavingsBox') {
+    await revertSavingsBox(tx, entityId, action, payload as BoxSnapshot)
   } else if (entityType === 'Classification') {
     // Só entram no lote os gastos sem categoria: desfazer é tirá-la de novo.
     const { ids } = payload as { ids: string[] }
@@ -123,7 +128,7 @@ export function undoLast(prisma: PrismaClient, userId: string) {
             'Settlement',
             'RecurringRule',
             'Invoice',
-            'FloatDeposit',
+            'SavingsBox',
             'Classification',
           ],
         },
