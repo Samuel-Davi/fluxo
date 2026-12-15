@@ -184,6 +184,39 @@ describe('create_card_expense', () => {
   })
 })
 
+describe('categoria pelo histórico', () => {
+  const classify = async (description: string, name: string) => {
+    const userId = ctx.me.user.id
+    const category = await ctx.app.prisma.category.create({
+      data: { userId, name, kind: 'EXPENSE' },
+    })
+    await ctx.me.expense({ description, categoryId: category.id })
+    return category.id
+  }
+  const newest = async () =>
+    ctx.app.prisma.transaction.findFirstOrThrow({ orderBy: { createdAt: 'desc' } })
+
+  it('sugere a da última compra igual, diz no resumo e grava com ela', async () => {
+    const categoryId = await classify('uber para CASA', 'Transporte')
+
+    const { id, summary } = await propose(uber)
+    expect(summary).toContain('Uber para casa, categoria Transporte, hoje')
+    await confirmPending(deps, ctx.me.user.id, id)
+
+    expect((await newest()).categoryId).toBe(categoryId)
+  })
+
+  it('sem histórico, não fala em categoria nem grava uma', async () => {
+    await classify('Pizza', 'Comer fora')
+
+    const { id, summary } = await propose(uber)
+    expect(summary).not.toContain('categoria')
+    await confirmPending(deps, ctx.me.user.id, id)
+
+    expect((await newest()).categoryId).toBeNull()
+  })
+})
+
 describe('da frase ao gasto', () => {
   it('a frase de referência grava depois de confirmar', async () => {
     const cards = await ctx.app.prisma.card.findMany()

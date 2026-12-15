@@ -2,12 +2,13 @@ import { dateField } from '@fluxo/shared'
 import { z } from 'zod'
 import type { ReadTool } from '../../../core/agent/registry.js'
 import { dayInMonth } from '../domain/calendar.js'
+import { descriptionKey } from '../domain/classification.js'
 import { matchName } from '../domain/match.js'
 import { searchIds } from '../transactions/expenses.repository.js'
 import { toDate, type Tx } from '../write.js'
 
 const args = z.object({
-  merchant: z.string().trim().min(1).max(60).optional(), // loja ou descrição
+  merchant: z.string().trim().min(1).max(60).optional(), // categoria, loja ou descrição
   card: z.string().trim().min(1).max(60).optional(),
   from: dateField.optional(),
   to: dateField.optional(),
@@ -58,10 +59,21 @@ async function findCard(tx: Tx, userId: string, said: string) {
   return `Há mais de um cartão assim: ${found.items.map((c) => c.name).join(', ')}. Diga qual.`
 }
 
+/**
+ * A categoria de gasto com o nome que foi dito. Só vale se já tem algum gasto: nunca usada, o nome
+ * é procurado na descrição, ou "mercado" responderia zero para quem não classifica.
+ */
+async function findCategory(tx: Tx, userId: string, said: string) {
+  const used = await tx.category.findMany({
+    where: { userId, kind: 'EXPENSE', transactions: { some: { deletedAt: null } } },
+  })
+  return used.find((c) => descriptionKey(c.name) === descriptionKey(said))
+}
+
 export const listExpensesTool: ReadTool<Args> = {
   kind: 'read',
   name: 'list_expenses',
-  description: 'Soma os gastos no cartão de um período, por loja, descrição ou cartão',
+  description: 'Soma os gastos no cartão de um período, por categoria, loja, descrição ou cartão',
   input: args,
 
   async run({ tx, userId, today }, { merchant, card, from, to }) {
@@ -69,18 +81,24 @@ export const listExpensesTool: ReadTool<Args> = {
     if (typeof found === 'string') return found
     // Sem período nenhum, é o mês de hoje.
     const period = from || to ? { from, to } : monthOf(today)
+    const category = merchant ? await findCategory(tx, userId, merchant) : undefined
+    const text = category ? undefined : merchant
+    const scope = {
+      userId,
+      kind: 'CARD_EXPENSE' as const,
+      deletedAt: null,
+      purchaseDate: {
+        ...(period.from && { gte: toDate(period.from) }),
+        ...(period.to && { lte: toDate(period.to) }),
+      },
+      ...(found && { cardId: found.id }),
+    }
 
     const rows = await tx.transaction.findMany({
       where: {
-        userId,
-        kind: 'CARD_EXPENSE',
-        deletedAt: null,
-        purchaseDate: {
-          ...(period.from && { gte: toDate(period.from) }),
-          ...(period.to && { lte: toDate(period.to) }),
-        },
-        ...(found && { cardId: found.id }),
-        ...(merchant && { id: { in: await searchIds(tx, userId, merchant) } }),
+        ...scope,
+        ...(category && { categoryId: category.id }),
+        ...(text && { id: { in: await searchIds(tx, userId, text) } }),
       },
       select: {
         totalCents: true,
@@ -96,14 +114,25 @@ export const listExpensesTool: ReadTool<Args> = {
     const mine = rows
       .flatMap((row) => row.installments.flatMap((i) => i.shares))
       .reduce((sum, share) => sum + share.amountCents, 0)
-    const filters = [merchant && ` com "${merchant}"`, found && ` no ${found.name}`]
+    const filters = [
+      category && ` na categoria ${category.name}`,
+      text && ` com "${text}"`,
+      found && ` no ${found.name}`,
+    ]
       .filter(Boolean)
       .join('')
+    // Filtrando por categoria, o que ninguém classificou some da conta: a resposta avisa.
+    const unsorted = category
+      ? await tx.transaction.count({ where: { ...scope, categoryId: null } })
+      : 0
+    const rest = unsorted
+      ? ` Há ${unsorted === 1 ? '1 gasto' : `${unsorted} gastos`} sem categoria, fora da conta.`
+      : ''
     const label = periodLabel(period.from, period.to, today)
 
-    if (rows.length === 0) return `${label}: nenhum gasto${filters}.`
+    if (rows.length === 0) return `${label}: nenhum gasto${filters}.${rest}`
     const count = rows.length === 1 ? '1 gasto' : `${rows.length} gastos`
     const share = mine === total ? '' : ` Sua parte: ${brl(mine)}.`
-    return `${label}: ${brl(total)} em ${count}${filters}.${share}`
+    return `${label}: ${brl(total)} em ${count}${filters}.${share}${rest}`
   },
 }

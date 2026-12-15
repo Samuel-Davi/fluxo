@@ -1,6 +1,8 @@
 import { createExpenseInput } from '@fluxo/shared'
 import { z } from 'zod'
 import type { ToolOption, WriteTool } from '../../../core/agent/registry.js'
+import { categorySuggestions } from '../catalog/catalog.repository.js'
+import { descriptionKey } from '../domain/classification.js'
 import { matchName, resolveCard } from '../domain/match.js'
 import { createExpenseIn } from '../transactions/expenses.repository.js'
 import type { Tx } from '../write.js'
@@ -26,6 +28,7 @@ type Payload = {
   purchaseDate: string
   installmentCount: number
   personId?: string // sem pessoa: "Eu"
+  categoryId?: string
 }
 
 type Question = { question: string; options: ToolOption[] }
@@ -97,6 +100,13 @@ async function findPerson(
   return { question, options: options(input, 'person', names) }
 }
 
+/** A categoria da última compra com a mesma descrição, como o formulário sugere. */
+async function suggestCategory(tx: Tx, userId: string, description: string) {
+  const key = descriptionKey(description)
+  const id = (await categorySuggestions(tx, userId)).find((s) => s.key === key)?.categoryId
+  return id ? tx.category.findFirst({ where: { id, userId } }) : null
+}
+
 function spokenDate(date: string, today: string) {
   if (date === today) return 'hoje'
   const [year, month, day] = date.split('-')
@@ -115,6 +125,8 @@ export const createCardExpense: WriteTool<Args, Payload> = {
     const person = await findPerson(tx, userId, input)
     if ('question' in person) return person
 
+    const category = await suggestCategory(tx, userId, input.description)
+
     // A data vai resolvida: confirmar depois da meia-noite não muda o dia do gasto.
     const purchaseDate = input.date ?? today
     const installmentCount = input.installments ?? 1
@@ -128,10 +140,12 @@ export const createCardExpense: WriteTool<Args, Payload> = {
         purchaseDate,
         installmentCount,
         ...(person.personId && { personId: person.personId }),
+        ...(category && { categoryId: category.id }),
       },
       summary:
         `Gasto de ${money.format(input.amountCents / 100)}${parts} no ${card.card.name}: ` +
-        `${input.description}, ${spokenDate(purchaseDate, today)}, ` +
+        `${input.description}, ${category ? `categoria ${category.name}, ` : ''}` +
+        `${spokenDate(purchaseDate, today)}, ` +
         `responsável ${person.name}. Confirma?`,
     }
   },

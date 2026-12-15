@@ -78,4 +78,39 @@ describe('list_expenses', () => {
 
     expect(await ask(march)).toBe('Em março de 2020: nenhum gasto.')
   })
+
+  describe('por categoria', () => {
+    const category = async (name: string) =>
+      (await ctx.me.call<{ id: string }>('POST', '/api/categories', { name, kind: 'EXPENSE' })).body
+        .id
+
+    it('o nome de uma categoria filtra por ela, e não pela descrição', async () => {
+      const categoryId = await category('Transporte')
+      await buy('Uber', 900, { categoryId })
+      await buy('99', 600, { categoryId })
+
+      expect(await ask({ merchant: 'transporte', ...march })).toBe(
+        'Em março de 2020: R$ 15,00 em 2 gastos na categoria Transporte.',
+      )
+    })
+
+    it('avisa o que ficou de fora por não ter categoria', async () => {
+      const categoryId = await category('Transporte')
+      await buy('Uber', 900, { categoryId })
+      await buy('Ônibus', 500)
+
+      expect(await ask({ merchant: 'transporte', ...march })).toBe(
+        'Em março de 2020: R$ 9,00 em 1 gasto na categoria Transporte. Há 1 gasto sem categoria, fora da conta.',
+      )
+    })
+
+    it('categoria que nunca foi usada procura pela descrição', async () => {
+      await category('Mercado')
+      await buy('Mercado', 700)
+
+      expect(await ask({ merchant: 'mercado', ...march })).toBe(
+        'Em março de 2020: R$ 7,00 em 1 gasto com "mercado".',
+      )
+    })
+  })
 })
