@@ -1,193 +1,63 @@
 # Estado atual do Fluxo
 
-Inventário feito em 25/10/2026 na branch `fase-0` (último commit `742bc1d`, mais uma alteração ainda não commitada em `apps/api/prisma/schema.prisma`). Só leitura: os comandos rodados foram `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` e `prisma validate`.
+Inventário de 15/12/2026, na `main` depois do PR #22 (commit `aad23e5`). O inventário anterior, de 25/10/2026 (fim da Fase 0), está no histórico do git.
 
-**Resumo:** o projeto está no fim da Fase 0, passo 0.4 (boilerplate da API) do [passo-a-passo.md](../passo-a-passo.md). Existe uma API Fastify com uma única rota (`/health`), um schema Prisma completo mas sem migration e sem uso no código, e nada de front, voz, IA, autenticação, CI ou deploy.
-
----
-
-## 1. Stack
-
-| Item                 | O que tem                                                                                | Onde                                                                                           |
-| -------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Linguagem            | TypeScript 6.0.3 (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), ESM | `package.json`, `tsconfig.base.json`                                                           |
-| Runtime              | Node 24 (`target: node24` no build; local: v24.18.0)                                     | `apps/api/tsup.config.ts`, `README.md`                                                         |
-| Monorepo             | pnpm 12.14.0 workspaces: `apps/api` e `packages/shared`                                  | `pnpm-workspace.yaml`, `package.json`                                                          |
-| Framework HTTP       | Fastify 5 + `fastify-type-provider-zod` 7                                                | `apps/api/package.json`, `apps/api/src/app.ts`                                                 |
-| Validação            | zod 4 (env e schemas de rota)                                                            | `apps/api/src/core/config/env.ts`, `apps/api/src/core/health/health.routes.ts`                 |
-| Documentação da API  | `@fastify/swagger` + `@fastify/swagger-ui` em `/docs`                                    | `apps/api/src/app.ts:22-28`                                                                    |
-| Banco                | PostgreSQL 18 (imagem `postgres:18-alpine`)                                              | `docker-compose.yml`                                                                           |
-| ORM                  | Prisma 7.10.1, gerador `prisma-client` (ESM) com driver adapter `@prisma/adapter-pg`     | `apps/api/prisma/schema.prisma`, `apps/api/prisma.config.ts`, `apps/api/src/core/db/prisma.ts` |
-| Testes               | Vitest 5                                                                                 | `apps/api/vitest.config.ts`                                                                    |
-| Lint/format          | ESLint 10 + typescript-eslint (type-checked) + Prettier 3                                | `eslint.config.js`, `.prettierrc.json`                                                         |
-| Build                | tsup (bundle ESM de `src/server.ts`, inclui `@fluxo/shared` no bundle)                   | `apps/api/tsup.config.ts`                                                                      |
-| Dev                  | `tsx watch`                                                                              | `apps/api/package.json`                                                                        |
-| Pacote compartilhado | `@fluxo/shared` exporta só `AppName = "fluxo"`                                           | `packages/shared/src/index.ts`                                                                 |
-
-**Como roda localmente** (`README.md`, `package.json`, `apps/api/package.json`):
-
-```bash
-pnpm install                              # postinstall roda "prisma generate"
-cp apps/api/.env.example apps/api/.env
-pnpm db:up                                # docker compose up -d --wait db
-pnpm dev                                  # API em http://localhost:3333
-```
-
-Outros scripts: `build`, `test`, `typecheck`, `lint`, `format`, `format:check`, `db:down` (raiz) e `db:generate`, `db:migrate`, `db:studio`, `start` (API).
-
-**Deploy:** não encontrei. Não há Dockerfile da API, workflow de CI (`.github/`) nem configuração de Render/Supabase/AWS. O plano está só em `claude.MD` ("Deploy") e nos passos 3.1 a 3.3 do `passo-a-passo.md`.
-
-## 2. Backend
-
-**Endpoints:**
-
-| Método | Caminho              | O que faz                                                         | Onde                                        |
-| ------ | -------------------- | ----------------------------------------------------------------- | ------------------------------------------- |
-| GET    | `/health`            | Devolve `{ status: "ok", uptime }`, com resposta validada por zod | `apps/api/src/core/health/health.routes.ts` |
-| GET    | `/docs` (e subrotas) | Swagger UI e especificação OpenAPI, registrados pelo plugin       | `apps/api/src/app.ts:28`                    |
-
-Não há outras rotas (nenhum `modules/`, nenhum CRUD).
-
-**Autenticação:** não encontrei. Só existe `JWT_SECRET` opcional no schema de env (`apps/api/src/core/config/env.ts:11`), sem uso. Também não há CORS, helmet nem rate limit (planejados no passo 0.6).
-
-**Validação:**
-
-- Variáveis de ambiente validadas com zod ao subir; falha com mensagem legível (`apps/api/src/core/config/env.ts`).
-- Validator e serializer do Fastify configurados para zod (`apps/api/src/app.ts:19-20`), então toda rota nova pode declarar schemas zod de entrada e saída.
-- Tratamento de erros padronizado ou "erros de domínio tipados" (`claude.MD`, Convenções): não encontrei.
-
-## 3. Banco
-
-Fonte: `apps/api/prisma/schema.prisma` (alteração **não commitada**; `prisma validate` passa). **Não há migrations** (`apps/api/prisma/migrations` não existe) e o client gerado em `apps/api/src/generated/prisma` está desatualizado (gerado antes dos models; `models.ts` tem 10 linhas e nenhum model). `createPrismaClient` (`apps/api/src/core/db/prisma.ts`) não é chamado em lugar nenhum.
-
-**Entidades e relações:**
-
-| Área     | Model                                                                                                              | Relações principais                                       |
-| -------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
-| Núcleo   | `User` (com `timezone` padrão `America/Manaus`)                                                                    | dono de tudo; cascade nos filhos                          |
-| Finanças | `Account` (CHECKING/SAVINGS/WALLET/INVESTMENT)                                                                     | User 1–N; Transaction N                                   |
-|          | `Card` (`closingDay`, `dueDay`, `aliases`)                                                                         | User 1–N; Invoice N; Transaction N                        |
-|          | `Person` (`isSelf`, `aliases`)                                                                                     | User 1–N; Share N                                         |
-|          | `Category` (EXPENSE/INCOME, árvore via `parentId`)                                                                 | User 1–N; auto-relação                                    |
-|          | `Transaction` (CARD_EXPENSE/ACCOUNT_EXPENSE/INCOME, `totalCents`, `purchaseDate`, `installmentCount`, soft delete) | Card?, Account?, Category?, RecurringRule?; Installment N |
-|          | `Invoice` (único por `cardId + dueDate`, status OPEN/CLOSED/PAID)                                                  | Card 1–N; Installment N                                   |
-|          | `Installment` (`number`, `amountCents`, `dueDate`, `invoiceId` opcional)                                           | Transaction 1–N; Invoice?; Share N                        |
-|          | `Share` (parte de uma pessoa numa parcela, em centavos)                                                            | Installment 1–N; Person; Settlement N                     |
-|          | `Settlement` (pagamento/abatimento de uma share)                                                                   | Share 1–N                                                 |
-|          | `RecurringRule` (mensal, `template` em JSON)                                                                       | User 1–N; Transaction N                                   |
-| Tarefas  | `Project` (ACTIVE/DONE/ARCHIVED)                                                                                   | User 1–N; Task N                                          |
-|          | `Task` (status, prioridade, `weight`, `dueAt`, `remindAt`, subtasks por `parentId`)                                | Project?; auto-relação                                    |
-| Agente   | `PendingAction` (`toolName`, `payload`, `spokenSummary`, expira)                                                   | User 1–N                                                  |
-|          | `AuditLog` (`source`, `entityType`, `entityId`, `action`)                                                          | User 1–N                                                  |
-
-**Lógica de negócio pedida:**
-
-| Regra                           | Modelagem                                                              | Lógica (código)                                                                                  |
-| ------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Fatura por vencimento do cartão | Sim: `Card.closingDay/dueDay`, `Invoice` único por `(cardId, dueDate)` | **Não encontrei.** A regra está só descrita em `claude.MD` (Finanças, "Alocação") e no passo 2.2 |
-| Parcelas                        | Sim: `Transaction.installmentCount` + `Installment`                    | **Não encontrei.** Descrita em `claude.MD` ("Parcelamento") e no passo 2.3                       |
-| Gastos compartilhados           | Sim: `Person`, `Share`, `Settlement`                                   | **Não encontrei.** Descrita em `claude.MD` ("Divisão", "Falta") e nos passos 2.4 e 2.6           |
-| Receitas                        | Sim: `TransactionKind.INCOME` + `Account` + `CategoryKind.INCOME`      | **Não encontrei.** Passo 2.9                                                                     |
-| Recorrência ("Constante")       | Sim: `RecurringRule`                                                   | **Não encontrei.** Passo 7.2                                                                     |
-| Progresso de projeto            | Só comentário no schema (`schema.prisma:273`)                          | **Não encontrei.** Passo 4.2                                                                     |
-
-## 4. Front/app
-
-Não encontrei. Não existem `apps/mobile` nem `apps/web`; não há telas nem protótipos. O plano (React Native com Expo ou bare na Fase 1; React + Vite na Fase 6) está em `claude.MD` (Stack) e no `passo-a-passo.md`. O `tsconfig.base.json` já define `"jsx": "react-jsx"`, sem nenhum arquivo que use JSX.
-
-## 5. Testes
-
-| Arquivo                                   | O que testa                                                                 |
-| ----------------------------------------- | --------------------------------------------------------------------------- |
-| `apps/api/src/core/config/env.test.ts`    | Valores padrão do env; erro sem `DATABASE_URL`                              |
-| `apps/api/src/core/health/health.test.ts` | `GET /health` responde 200 com `status: "ok"` (via `app.inject`, sem banco) |
-
-Resultado em 25/10/2026: **2 arquivos, 3 testes, todos passando** (`pnpm test`). `pnpm typecheck` e `pnpm lint` passam sem erros. `pnpm format:check` **falha** em 6 arquivos: `claude.MD`, `packages/shared/src/index.ts`, `packages/shared/tsconfig.json`, `passo-a-passo.md`, `pnpm-workspace.yaml`, `README.md`.
-
-Não há testes de integração com banco, nem cobertura configurada (o `.gitignore` já ignora `coverage`).
-
-## 6. Voz/IA
-
-Não há código de LLM, voz ou assistente. O que existe é só preparação:
-
-- Variáveis `ANTHROPIC_API_KEY` (opcional) e `CLAUDE_MODEL` (padrão `claude-haiku-5-5`) em `apps/api/src/core/config/env.ts:12-13` e comentadas em `apps/api/.env.example`.
-- Models pensados para o agente: `PendingAction`, `AuditLog`, enum `Source.VOICE` e campos `aliases` em `Card`/`Person` (`schema.prisma`).
-- `@anthropic-ai/sdk` **não** está nas dependências (`apps/api/package.json`). Não existe `apps/api/src/core/agent/`.
-- Provedor previsto: Anthropic (Claude), com STT/TTS no celular (`expo-speech-recognition`, `expo-speech`), conforme `claude.MD`.
-
-## 7. Pela metade, quebrado ou com TODO/FIXME
-
-- **TODO/FIXME/HACK no código:** não encontrei. As únicas ocorrências de "TODO" são o valor do enum `TaskStatus.TODO` (`schema.prisma:239` e `:285`).
-- **Schema não commitado e sem migration** (passo 0.5 em andamento). O comentário da linha 1 do schema ("Os models entram no passo 0.5") ficou desatualizado.
-- **Client Prisma desatualizado** em `apps/api/src/generated/prisma` (sem models). Precisa de `pnpm --filter @fluxo/api db:generate` depois da migration.
-- **Conexão com o banco não ligada:** `createPrismaClient` existe mas não é usado pelo `app.ts` nem pelo `server.ts`; `/health` não verifica o banco.
-- **Formatação:** `format:check` falha (seção 5).
-- **Checklist do `passo-a-passo.md` todo desmarcado**, embora 0.2 a 0.4 pareçam feitos (repo, monorepo e boilerplate existem e `/health` responde em teste).
-- **Referências quebradas na documentação:**
-  - `claude.MD` cita `PASSO-A-PASSO.md` (maiúsculas); o arquivo é `passo-a-passo.md`.
-  - `claude.MD` e o passo 0.1 citam `NOTES-setup-antigo.md`: não encontrei.
-  - `claude.MD` cita decisões em `docs/adr/`: a pasta não existe.
-  - O passo 1.9 sugere `adb reverse tcp:3000`; a API usa a porta 3333 (`.env.example`, `env.ts`). O texto diz "ajuste a porta", então é só um lembrete.
-
-## 8. Dívidas e riscos
-
-- **Segredos no código:** não encontrei segredo real versionado. `apps/api/.env` existe localmente, mas é ignorado pelo git (`.gitignore:5`), assim como `dist` e `src/generated`. A senha `fluxo/fluxo` do Postgres está em `docker-compose.yml` e `.env.example`, aceitável só para desenvolvimento local.
-- **`prisma.config.ts:10`** usa `process.env['DATABASE_URL'] ?? ''`: sem a variável, o Prisma CLI recebe URL vazia em vez de falhar com mensagem clara.
-- **Swagger UI sempre exposto** em `/docs`, inclusive com `NODE_ENV=production` (`apps/api/src/app.ts:28`).
-- **Sem CORS, helmet, rate limit nem autenticação** (passo 0.6). `HOST` padrão `0.0.0.0`.
-- **Invariantes de negócio só em comentário, sem garantia no banco nem em serviço:**
-  - "no máximo uma `Person` com `isSelf`" (`schema.prisma:90`);
-  - soma das shares = parcela e soma das parcelas = `totalCents` (`claude.MD`);
-  - coerência entre `Transaction.kind` e `cardId`/`accountId` (um `CARD_EXPENSE` sem `cardId` é aceito pelo banco);
-  - `closingDay`/`dueDay` entre 1 e 31, `amountCents` positivo.
-- **`Invoice` não tem `userId`**: o isolamento por usuário depende sempre de passar pelo `Card`.
-- **Relações sem `onDelete` explícito** (`Transaction.card`, `account`, `category`; `Installment.invoice`; `Share.person`; `Category.parent`): vale o padrão do Prisma, e apagar uma `Person` com shares vai falhar. Pode ser o desejado, mas não está registrado.
-- **Dependências antigas:** não encontrei. Todas estão em versões majors recentes (Fastify 5, Prisma 7, zod 4, Vitest 5, ESLint 10, TypeScript 6). `pnpm outdated` não foi rodado.
-
-## 9. Decisões implícitas que merecem ADR
-
-| Decisão                                                        | Onde aparece                                                                                                   | Observação                                                                                                                 |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Dinheiro em centavos `Int`                                     | `schema.prisma` (`totalCents`, `amountCents`), `claude.MD` princípio 2                                         | Moeda única implícita (BRL); não há campo de moeda. `Int` vai até ~R$ 21 milhões                                           |
-| Datas de calendário como `@db.Date` na timezone do usuário     | `schema.prisma` (`purchaseDate`, `dueDate`, `closingDate`, `paidOn`), `User.timezone`, `claude.MD` princípio 3 | Já `Task.dueAt`, `remindAt` e os `createdAt` são instantes (`DateTime` sem `@db.Date`). Vale registrar quando usar cada um |
-| Fuso padrão `America/Manaus`                                   | `schema.prisma:21`                                                                                             | Definido por usuário, mas o padrão está fixo no schema                                                                     |
-| Fatura identificada por `(cardId, dueDate)`                    | `schema.prisma:170`                                                                                            | Regra de alocação "a validar com 3 faturas reais" (`claude.MD`)                                                            |
-| Resto de centavos na 1ª parcela                                | `claude.MD` (Parcelamento)                                                                                     | Ainda sem código                                                                                                           |
-| Override manual de fatura na parcela                           | `schema.prisma:181`                                                                                            |                                                                                                                            |
-| Divisão por parcela (Share por Installment), não por transação | `schema.prisma:190`                                                                                            | Afeta tamanho do banco e o resumo da fatura                                                                                |
-| "Eu" como `Person` com `isSelf`                                | `schema.prisma:83-90`                                                                                          |                                                                                                                            |
-| Soft delete só em `Transaction` (base do "desfaz")             | `schema.prisma:145`                                                                                            | Outras entidades usam `archivedAt` ou nada                                                                                 |
-| Template de recorrência em JSON                                | `schema.prisma:230`                                                                                            | Sem validação de formato no banco                                                                                          |
-| IDs UUID gerados pelo Prisma                                   | todos os models                                                                                                |                                                                                                                            |
-| Client Prisma gerado dentro de `src/` e fora do git            | `schema.prisma:6`, `.gitignore:14`                                                                             | Exige `prisma generate` no install/CI (já está no `postinstall`)                                                           |
-| `@fluxo/shared` exporta `.ts` cru e entra no bundle da API     | `packages/shared/package.json`, `apps/api/tsup.config.ts:10-11`                                                | Pode não funcionar igual no Metro (mobile)                                                                                 |
-| Modelo padrão `claude-haiku-5-5`                               | `env.ts:13`                                                                                                    |                                                                                                                            |
-| Porta 3333                                                     | `env.ts:6`, `.env.example`                                                                                     |                                                                                                                            |
+**Resumo:** o código vai até a **Fase 4**. As Fases 0 a 2 estão fechadas. As Fases 3 e 4 estão na `main`, mas falta o "Pronto" de cada uma: conferir a regra de fechamento com três faturas reais e rodar a frase de referência no celular. A Vitrine v1 está pela metade, e as Fases 5 e 6 não começaram. Detalhe e evidências por passo em [passo-a-passo.md](../passo-a-passo.md); ordem em [story-map.md](story-map.md).
 
 ---
 
-## Aproveitar, refazer, falta
+## 1. Por fase
 
-| Aproveitar como está                                                | Refazer / ajustar                                                                                | Falta                                                                                           |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Monorepo pnpm com `workspace:*` funcionando                         | Rodar `prettier --write` nos 6 arquivos fora do padrão                                           | Migration inicial e seed fictício (passo 0.5)                                                   |
-| Validação de env com zod e testes dela                              | Commitar o schema e atualizar o comentário da linha 1                                            | Ligar o Prisma ao app (decorator/plugin) e checar banco no `/health`                            |
-| `buildApp(env)` separado de `server.ts` (testável com `inject`)     | `prisma.config.ts`: falhar sem `DATABASE_URL` em vez de `''`                                     | Auth JWT, CORS, helmet, rate limit (0.6)                                                        |
-| Fastify + zod type provider + Swagger                               | Esconder ou proteger `/docs` em produção                                                         | CI no GitHub Actions (0.7)                                                                      |
-| Docker Compose do Postgres com healthcheck                          | Corrigir referências em `claude.MD` (`PASSO-A-PASSO.md`, `NOTES-setup-antigo.md`, `docs/adr/`)   | Toda a lógica de finanças: alocação, parcelas, divisão, resumo, quitação, receitas, recorrência |
-| ESLint type-checked + Prettier + tsup + Vitest                      | Marcar no `passo-a-passo.md` o que já rodou                                                      | Tarefas/projetos e cálculo de progresso                                                         |
-| `.gitignore` cobrindo `.env`, CSV, builds e gerados                 | Decidir invariantes do schema (isSelf único, kind × card/account, `onDelete`) antes da migration | Agente: SDK da Anthropic, loop de tool use, registry, `PendingAction`                           |
-| Schema Prisma como base (valida e cobre finanças, tarefas e agente) |                                                                                                  | App mobile e web                                                                                |
-|                                                                     |                                                                                                  | Dockerfile e deploy                                                                             |
-|                                                                     |                                                                                                  | Tratamento de erros padronizado                                                                 |
-|                                                                     |                                                                                                  | Pasta `docs/adr/` e os ADRs da seção 9                                                          |
+| Fase                        | Situação                                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0 — Decisões e base         | Feita. O 0.5 segue desmarcado só pelo critério de saber explicar Transaction, Installment e Share de cabeça.                                     |
+| 1 — Login, cartões, pessoas | Fechada: autenticação com sessão deslizante, CI/CD, deploy da API no Render + Neon.                                                              |
+| 2 — Web instalável          | Fechada: React + Vite como PWA, publicada na Vercel com `/api/*` repassado para a API.                                                           |
+| 3 — Finanças completas      | Código na `main` (PR #6 e PRs #11 a #17). Falta conferir o fechamento com mais duas faturas reais (até agora, uma).                              |
+| Vitrine v1                  | README com diagrama, capturas fictícias e subida com um comando (PR #9). Falta o vídeo ou GIF, fixar o repositório e o currículo/LinkedIn (3.6). |
+| 4 — Comandos por regras     | Código na `main` (PR #19). Falta medir com frases novas e rodar a frase de referência no celular.                                                |
+| 5 — Demonstração com LLM    | Não começou. Só existem `ANTHROPIC_API_KEY` e `CLAUDE_MODEL` no env; o SDK não está nas dependências.                                            |
+| 6 — `jarvis-claps`          | Não começou. O model `ApiToken` existe no schema, sem rota nem escopos.                                                                          |
 
-## Divergências a resolver
+Fora do roteiro, já na `main`: gastos constantes (PR #11), datas reais da fatura e busca (PR #13), remover quitação (PR #15), análise de gastos e categorias (PR #17), caixinhas com partes, adiantamento e destino da quitação (PRs #20 e #21), aviso de vencimento no Início (PR #21) e a barra de baixo com cinco abas (PR #22).
 
-O [`docs/produto.md`](produto.md) trouxe decisões novas que ainda não estão refletidas no `claude.MD`, no `passo-a-passo.md` nem no schema. Esses arquivos ficam como estão até cada decisão ser registrada.
+## 2. API (`apps/api`)
 
-| Divergência                                    | Onde aparece                                                                                                                                                                       | Onde será resolvida        |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| Modelo local além do de nuvem                  | `produto.md` (risco de viabilidade técnica: "modelo local e no de nuvem") × `claude.MD` (Stack, IA: só Claude via `@anthropic-ai/sdk`)                                             | ADR do LLMProvider híbrido |
-| `Invoice` com `userId` (multiusuário desde já) | `produto.md` (Requisitos) × `schema.prisma` (`Invoice` sem `userId`; ver seção 8)                                                                                                  | ADR de multiusuário        |
-| Prazos de 3 e 8 semanas                        | `produto.md` (Meta de tempo: walking skeleton em 3 semanas; MVP com faturas, parcelas, voz e tarefas em 8) × `passo-a-passo.md` (tarefas só na Fase 4, depois de deploy e vitrine) | Story map                  |
+- **Stack:** Node 24, TypeScript strict, Fastify 5 com zod, Prisma 7 com PostgreSQL, Vitest, Swagger em `/docs`.
+- **Núcleo (`src/core/`):** `auth`, `config`, `db`, `errors`, `health`, `security` e `agent`.
+- **Rotas (`src/app.ts`):** `/api/auth`, `/api/cards`, `/api/people`, `/api/expenses`, `/api/recurring`, `/api/incomes`, faturas, catálogo (contas e categorias), relatórios, `/api/savings`, `/api/parts`, desfazer e `/api/agent`. A lista completa está no Swagger.
+- **Domínio (`src/modules/finance/domain/`, escrito pelo Samuel):** calendário e fuso, alocação de fatura, parcelas, divisão, resumo, quitação e pagamentos, desfazer, recorrência, classificação, análise, caixinhas, float, aviso de vencimento e, para o assistente, valores falados (`spoken`), frases (`phrase`, `commands`, `match`) e consultas.
+- **Banco:** 20 models e 10 migrations (a última é `20261215120000_caixinhas`). `Project` e `Task` existem no schema, sem rota.
+
+## 3. Web (`apps/web`)
+
+React 19, Vite 8, React Router 8 e `vite-plugin-pwa`. Telas: login, Início (com o campo de comando), novo gasto, gastos, faturas, análise, classificar, entradas, caixinhas e cadastros. A barra de baixo tem cinco abas com nome visível.
+
+## 4. Assistente (Fase 4)
+
+- `POST /api/agent/command` lê a frase por **regras** (`core/agent/interpreter.ts`), sem IA na nuvem (ADR 0007). Leitura responde na hora; escrita vira `PendingAction`, que expira em 2 minutos e só grava depois de `/pending/:id/confirm`. Também existem `/actions` e `/pending/:id/cancel`.
+- Registry em `core/agent/registry.ts`: o agente não importa módulo nenhum. As ferramentas de finanças ficam em `modules/finance/tools/`: `create_card_expense`, `get_invoice_summary`, `list_expenses`, `settle_share` e `undo_last`.
+- Na dúvida (qual cartão, qual pessoa), pergunta com botões. Quando não entende um gasto, a web abre o formulário com o que foi reconhecido.
+- **Medição:** `pnpm --filter @fluxo/api run eval` com `apps/api/evals/comandos.json`. Em 15/12/2026: **32 de 33 (97%)**, nenhuma escrita indevida. A frase que falha é "pizza 54 reais no nubank, quem paga é o Bruno". As regras foram ajustadas olhando essas frases, então o número ainda não mede frases novas.
+- Ainda não existem `create_income` por frase, as ferramentas de tarefas nem o `jarvis-claps`.
+
+## 5. Testes, CI e deploy
+
+- **Testes:** em 15/12/2026, **662 na API** (53 arquivos, com Postgres local) e **238 na web** (22 arquivos), todos passando (`pnpm --filter @fluxo/api run test` e `pnpm --filter @fluxo/web run test`).
+- **CI (`.github/workflows/ci.yml`):** install, lint, typecheck, test e build com Postgres como service. Quando a `main` passa, dispara o deploy da API no Render e da web na Vercel (`apps/web/vercel.json`).
+
+## 6. Falta
+
+1. **Fechar a Fase 3:** conferir a regra de fechamento com mais duas faturas reais.
+2. **Vitrine v1:** vídeo ou GIF no README, fixar o repositório e atualizar currículo, LinkedIn e Gupy (3.5 e 3.6).
+3. **Fechar a Fase 4:** medir as regras com frases novas e anotar a tabela; rodar a frase de referência no celular, com o app publicado.
+4. **Fase 5:** LLM na nuvem com tool use, só com dados fictícios (1.1 e 1.2).
+5. **Fase 6:** token com escopos (R4), `POST /agent/actions` com escopo (R5) e adaptador no `jarvis-claps` (R6).
+6. **Depois:** AWS e OWASP, tarefas e projetos, recorrência de tarefas, importação do Notion e app nativo, se a web não bastar.
+
+## 7. Riscos em aberto
+
+- A regra de fechamento de fatura foi conferida com uma fatura real só.
+- A medição do interpretador foi feita com as mesmas frases usadas para ajustar as regras.
+- O plano gratuito do Render "dorme" e atrasa o primeiro pedido.
+- Repositório público: cada commit precisa ser revisado para não vazar segredo nem dado pessoal.
