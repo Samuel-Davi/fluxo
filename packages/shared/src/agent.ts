@@ -33,4 +33,6 @@ export const commandResponse = z.discriminatedUnion('status', [
   }),
 ])
 
+export type CommandResponse = z.infer<typeof commandResponse>
+
 export const messageResponse = z.object({ message: z.string() })

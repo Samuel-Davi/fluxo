@@ -1614,3 +1614,22 @@ legend {
     bottom: 1rem;
   }
 }
+
+/* ---------- assistente ---------- */
+
+.command form,
+.command .reply {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.command .row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.command .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
