@@ -14,6 +14,7 @@ const invoice = {
   paidCents: 0,
   missingCents: 120_000,
   savedCents: 80_000,
+  advancedCents: 0,
   toSaveCents: 40_000,
   surplusCents: 0,
   paidOn: null as string | null,
@@ -45,6 +46,7 @@ const routes = (extra: object = {}, floatPart: object | null = null) => {
         people: [],
         items: [],
         floatPart,
+        advances: [],
       },
     },
   }
@@ -53,7 +55,85 @@ const panel = () => screen.findByRole('region', { name: 'Cofrinho' })
 
 afterEach(() => vi.unstubAllGlobals())
 
+const part = {
+  id: 'x1',
+  boxId: 'b2',
+  boxName: 'Caixinha Azul',
+  accountName: 'PicPay',
+  amountCents: 25_000,
+}
+
 describe('cofrinho da fatura', () => {
+  it('adianta do float quando a parte tem valor, e de outro dinheiro se escolher', async () => {
+    const user = userEvent.setup()
+    const { writes } = openApp('/faturas', {
+      ...routes({}, part),
+      'GET /api/savings': savings(),
+      'POST /api/invoices/f1/advances': { status: 201, body: {} },
+    })
+    const float = await panel()
+    await user.click(await within(float).findByRole('button', { name: 'Adiantar' }))
+    expect(within(float).getByLabelText<HTMLInputElement>(/Do float desta fatura/).checked).toBe(
+      true,
+    )
+    await user.click(within(float).getByRole('button', { name: 'Confirmar' }))
+    expect(await screen.findByText('Adiantamento salvo.')).toBeDefined()
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/api/invoices/f1/advances' })
+    expect(writes[0]!.body).toMatchObject({ amountCents: 25_000, from: 'FLOAT' })
+
+    await user.click(within(float).getByRole('button', { name: 'Adiantar' }))
+    await user.click(within(float).getByLabelText('De outro dinheiro'))
+    await user.click(within(float).getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1]!.body).toMatchObject({ from: 'OTHER' })
+  })
+
+  it('sem float, adianta só de outro dinheiro', async () => {
+    const user = userEvent.setup()
+    openApp('/faturas', { ...routes(), 'GET /api/savings': savings() })
+    const float = await panel()
+    await user.click(await within(float).findByRole('button', { name: 'Adiantar' }))
+    expect(within(float).getByLabelText<HTMLInputElement>(/Do float desta fatura/).disabled).toBe(
+      true,
+    )
+    expect(within(float).getByLabelText<HTMLInputElement>('De outro dinheiro').checked).toBe(true)
+  })
+
+  it('lista os adiantamentos e remove um', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { writes } = openApp('/faturas', {
+      ...routes({ advancedCents: 5000 }, null),
+      'GET /api/invoices/f1': {
+        status: 200,
+        body: {
+          ...invoice,
+          advancedCents: 5000,
+          people: [],
+          items: [],
+          floatPart: null,
+          advances: [
+            {
+              id: 'ad1',
+              amountCents: 5000,
+              paidOn: '2999-01-02',
+              fromFloat: true,
+              settlementId: null,
+            },
+          ],
+        },
+      },
+      'GET /api/savings': savings(),
+      'DELETE /api/advances/ad1': { status: 204 },
+    })
+    const float = await panel()
+    const list = await within(float).findByRole('list', { name: 'Adiantamentos' })
+    expect(list.textContent).toContain('50,00 em 02/01/2999')
+    await user.click(within(list).getByRole('button', { name: /Remover/ }))
+    expect(await screen.findByText('Adiantamento removido.')).toBeDefined()
+    expect(writes[0]).toMatchObject({ method: 'DELETE', path: '/api/advances/ad1' })
+  })
+
   it('atualiza o float com caixinha e valor, e o valor padrão é o que falta guardar', async () => {
     const user = userEvent.setup()
     const { writes } = openApp('/faturas', {
@@ -64,7 +144,7 @@ describe('cofrinho da fatura', () => {
     const float = await panel()
     expect(float.textContent).toContain('800,00')
     expect(float.textContent).toContain('400,00')
-    await user.click(await within(float).findByRole('button', { name: 'Atualizar cofrinho' }))
+    await user.click(await within(float).findByRole('button', { name: 'Atualizar float' }))
     expect(within(float).getByLabelText<HTMLInputElement>('Valor (R$)').value).toBe('400,00')
     await user.selectOptions(within(float).getByLabelText('Caixinha'), 'b2')
     await user.click(within(float).getByRole('button', { name: 'Confirmar' }))
@@ -92,7 +172,7 @@ describe('cofrinho da fatura', () => {
     const float = await panel()
     expect(float.textContent).toContain('Caixinha Azul')
     expect(float.textContent).toContain('250,00')
-    await user.click(await within(float).findByRole('button', { name: 'Atualizar cofrinho' }))
+    await user.click(await within(float).findByRole('button', { name: 'Atualizar float' }))
     expect(within(float).getByLabelText<HTMLInputElement>('Valor (R$)').value).toBe('250,00')
     expect(within(float).getByLabelText<HTMLSelectElement>('Caixinha').value).toBe('b2')
   })
@@ -113,7 +193,7 @@ describe('cofrinho da fatura', () => {
       'GET /api/savings': savings(),
     })
     const float = await panel()
-    await user.click(await within(float).findByRole('button', { name: 'Atualizar cofrinho' }))
+    await user.click(await within(float).findByRole('button', { name: 'Atualizar float' }))
     expect(within(float).getByLabelText<HTMLSelectElement>('Caixinha').value).toBe('')
   })
 
@@ -121,13 +201,13 @@ describe('cofrinho da fatura', () => {
     openApp('/faturas', { ...routes(), 'GET /api/savings': savings([]) })
     const float = await panel()
     expect(await within(float).findByRole('link', { name: 'Crie uma caixinha' })).toBeDefined()
-    expect(within(float).queryByRole('button', { name: 'Atualizar cofrinho' })).toBeNull()
+    expect(within(float).queryByRole('button', { name: 'Atualizar float' })).toBeNull()
   })
 
   it('sem lista de depósitos', async () => {
     openApp('/faturas', { ...routes(), 'GET /api/savings': savings() })
     const float = await panel()
-    await within(float).findByRole('button', { name: 'Atualizar cofrinho' })
+    await within(float).findByRole('button', { name: 'Atualizar float' })
     expect(float.querySelector('.deposits')).toBeNull()
     expect(within(float).queryByRole('button', { name: 'Guardar' })).toBeNull()
   })
@@ -178,7 +258,7 @@ describe('cofrinho da fatura', () => {
     const float = await panel()
     expect(float.textContent).toContain('Paga em 08/01/2027')
     expect(float.textContent).toContain('6,40')
-    expect(within(float).queryByRole('button', { name: 'Atualizar cofrinho' })).toBeNull()
+    expect(within(float).queryByRole('button', { name: 'Atualizar float' })).toBeNull()
     expect(within(float).queryByRole('button', { name: 'Paguei a fatura' })).toBeNull()
   })
 

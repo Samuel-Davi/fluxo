@@ -135,6 +135,7 @@ export function InvoicesPage() {
                   key={item.installmentId}
                   item={item}
                   dueDate={detail.data!.dueDate}
+                  invoice={detail.data!}
                   onChanged={(text) => {
                     reload()
                     undo.written(text)

@@ -8,6 +8,8 @@ import type { InvoiceDetail, Savings } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
 import { useSubmit } from '../lib/useSubmit.js'
 import { useMoney } from '../ui/hideValues.js'
+import { RemoveButton } from '../ui/RemoveButton.js'
+import { AdvanceForm } from './AdvanceForm.js'
 
 type Props = { invoice: InvoiceDetail; onChanged: (text: string) => void }
 
@@ -17,7 +19,7 @@ export function FloatPanel({ invoice, onChanged }: Props) {
   const { api } = useAuth()
   const savings = useFetch<Savings>('/api/savings')
   const { sending, error, run } = useSubmit()
-  const [open, setOpen] = useState<'save' | 'pay' | null>(null)
+  const [open, setOpen] = useState<'save' | 'pay' | 'advance' | null>(null)
   const boxes = savings.data?.boxes
   const floatBoxId = invoice.floatPart?.boxId
   const boxDefault = !floatBoxId
@@ -67,6 +69,28 @@ export function FloatPanel({ invoice, onChanged }: Props) {
               {money(invoice.floatPart.amountCents)}
             </p>
           )}
+          {invoice.advancedCents > 0 && (
+            <p>
+              Adiantado <strong>{money(invoice.advancedCents)}</strong>
+            </p>
+          )}
+          {invoice.advances.length > 0 && (
+            <ul className="deposits" aria-label="Adiantamentos">
+              {invoice.advances.map((advance) => (
+                <li key={advance.id} className="row">
+                  <small>
+                    Adiantado {money(advance.amountCents)} em {formatDate(advance.paidOn)}
+                    {advance.fromFloat ? ' · do float' : ' · de outro dinheiro'}
+                  </small>
+                  <RemoveButton
+                    path={`/api/advances/${advance.id}`}
+                    question="Remover esse adiantamento? O valor volta para a fatura."
+                    onRemoved={() => onChanged('Adiantamento removido.')}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
           {boxes?.length === 0 && (
             <p className="muted">
               <Link to="/cofrinhos">Crie uma caixinha</Link> para guardar o valor da fatura.
@@ -76,13 +100,25 @@ export function FloatPanel({ invoice, onChanged }: Props) {
             <div className="actions">
               {boxes && boxes.length > 0 && (
                 <button type="button" onClick={() => setOpen('save')}>
-                  Atualizar cofrinho
+                  Atualizar float
                 </button>
               )}
+              <button type="button" onClick={() => setOpen('advance')}>
+                Adiantar
+              </button>
               <button type="button" onClick={() => setOpen('pay')}>
                 Paguei a fatura
               </button>
             </div>
+          ) : open === 'advance' ? (
+            <AdvanceForm
+              invoice={invoice}
+              onDone={() => {
+                setOpen(null)
+                onChanged('Adiantamento salvo.')
+              }}
+              onCancel={() => setOpen(null)}
+            />
           ) : (
             <form key={open} onSubmit={submit}>
               {open === 'save' ? (
