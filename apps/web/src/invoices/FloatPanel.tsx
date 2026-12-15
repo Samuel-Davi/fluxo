@@ -133,7 +133,7 @@ export function FloatPanel({ invoice, onChanged }: Props) {
                       )}
                       {boxes?.map((box) => (
                         <option key={box.id} value={box.id}>
-                          {box.name}
+                          {box.accountName ?? box.name}
                         </option>
                       ))}
                     </select>

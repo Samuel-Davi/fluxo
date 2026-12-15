@@ -23,8 +23,8 @@ const invoice = {
 const box = (id: string, name: string) => ({
   id,
   name,
-  accountId: 'a1',
-  accountName: 'PicPay',
+  accountId: 'a1' as string | null,
+  accountName: 'PicPay' as string | null,
   amountCents: 100_000,
   updatedOn: '2999-01-02',
   note: null,
@@ -180,6 +180,26 @@ describe('cofrinho da fatura', () => {
     expect(await screen.findByText('Cofrinho atualizado.')).toBeDefined()
     expect(writes[0]).toMatchObject({ method: 'PUT', path: '/api/invoices/f1/float' })
     expect(writes[0]!.body).toMatchObject({ boxId: 'b2', amountCents: 40_000 })
+  })
+
+  it('as caixinhas aparecem pelo nome da conta (as migradas se chamam todas "Caixinha")', async () => {
+    const user = userEvent.setup()
+    openApp('/faturas', {
+      ...routes(),
+      'GET /api/savings': savings([
+        { ...box('b1', 'Caixinha'), accountName: 'Conta Roxa' },
+        { ...box('b2', 'Caixinha'), accountName: 'Conta Azul' },
+        { ...box('b3', 'Sem conta'), accountId: null, accountName: null },
+      ]),
+    })
+    const float = await panel()
+    await user.click(await within(float).findByRole('button', { name: 'Atualizar float' }))
+    const options = within(within(float).getByLabelText('Caixinha')).getAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Conta Roxa',
+      'Conta Azul',
+      'Sem conta',
+    ])
   })
 
   it('mostra a caixinha e o valor da parte de float, e abre com eles', async () => {
