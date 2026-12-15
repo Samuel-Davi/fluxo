@@ -35,6 +35,18 @@ export const overviewResponse = totalsResponse.extend({
       }),
     ),
   }),
+  // Faturas não pagas que vencem em poucos dias, ou já venceram.
+  reminders: z.array(
+    z.object({
+      invoiceId: z.string(),
+      cardName: z.string(),
+      dueDate: z.iso.date(),
+      daysLeft: z.number().int(), // negativo = vencida
+      takeOutCents: z.number().int(),
+      boxName: z.string().nullable(),
+      payCents: z.number().int(),
+    }),
+  ),
   weeks: z.array(
     z.object({ startDay: z.number(), endDay: z.number(), totalCents: z.number().int() }),
   ),

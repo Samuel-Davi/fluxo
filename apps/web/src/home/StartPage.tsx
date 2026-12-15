@@ -10,6 +10,7 @@ import { PaidBar } from '../ui/PaidBar.js'
 import { Status } from '../ui/Status.js'
 import { CardDeck } from './CardDeck.js'
 import { CardOrder } from './CardOrder.js'
+import { DueReminders } from './DueReminders.js'
 import { OwedList } from './OwedList.js'
 import { WeekChart } from './WeekChart.js'
 
@@ -38,6 +39,7 @@ export function StartPage() {
         }}
       />
       {!data && <Status error={overview.error} onRetry={overview.reload} />}
+      {data && <DueReminders reminders={data.reminders} />}
       {data && data.cards.length === 0 && <p className="card">Nenhuma fatura ainda.</p>}
       {data && data.cards.length > 0 && (
         <section className="card hero" aria-label="Falta pagar">

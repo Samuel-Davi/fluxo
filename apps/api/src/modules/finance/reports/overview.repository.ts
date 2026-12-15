@@ -1,6 +1,7 @@
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { initialMonth, owedUntil } from '../domain/analysis.js'
 import { dayInMonth } from '../domain/calendar.js'
+import { dueReminders } from '../domain/due-reminder.js'
 import { listInvoices } from '../invoices/invoices.repository.js'
 import { today } from '../refs.js'
 import { toDate } from '../write.js'
@@ -36,6 +37,34 @@ async function weeksOf(prisma: PrismaClient, userId: string, month: string) {
   return weeks
 }
 
+// Toda fatura não paga do usuário, não só a atual de cada cartão: as vencidas também avisam.
+async function remindersOf(prisma: PrismaClient, userId: string, invoices: Invoice[], day: string) {
+  const parts = await prisma.savingsPart.findMany({
+    where: { userId, archivedAt: null, box: { archivedAt: null }, invoiceId: { not: null } },
+    select: {
+      invoiceId: true,
+      box: { select: { name: true, account: { select: { name: true } } } },
+    },
+  })
+  // O nome mostrado é o da conta da caixinha; sem conta (migradas), o da própria caixinha.
+  const boxes = new Map(
+    parts.map((part) => [part.invoiceId!, part.box.account?.name ?? part.box.name]),
+  )
+  return dueReminders(
+    invoices.map((invoice) => ({
+      invoiceId: invoice.id,
+      cardName: invoice.cardName,
+      dueDate: invoice.dueDate,
+      paid: invoice.paidOn !== null,
+      totalCents: invoice.totalCents,
+      advancedCents: invoice.advancedCents,
+      partCents: invoice.paidOn ? 0 : invoice.savedCents - invoice.advancedCents,
+      boxName: boxes.get(invoice.id) ?? null,
+    })),
+    day,
+  )
+}
+
 export async function overview(prisma: PrismaClient, userId: string) {
   const day = await today(prisma, userId)
   const invoices = await listInvoices(prisma, userId)
@@ -68,6 +97,7 @@ export async function overview(prisma: PrismaClient, userId: string) {
     missingCents: sum(cards, (c) => c.missingCents),
     cards,
     owed,
+    reminders: await remindersOf(prisma, userId, invoices, day),
     weeks: await weeksOf(prisma, userId, month),
   }
 }

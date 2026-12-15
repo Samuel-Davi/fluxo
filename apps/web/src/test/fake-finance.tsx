@@ -23,6 +23,7 @@ const emptyOverview = {
   missingCents: 0,
   cards: [],
   owed: { month: '2026-12', totalCents: 0, people: [] },
+  reminders: [],
   weeks: [],
 }
 
