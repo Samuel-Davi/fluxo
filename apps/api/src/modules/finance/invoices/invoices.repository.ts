@@ -6,7 +6,12 @@ import { floatOf } from '../domain/float.js'
 import { summarize } from '../domain/summary.js'
 import { notFound, today } from '../refs.js'
 import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.js'
-import { applyDestination, revertDestination } from './advances.repository.js'
+import {
+  applyDestination,
+  newDestinationState,
+  revertDestination,
+  type DestinationState,
+} from './advances.repository.js'
 import { invoicesOfCard, type CardDays } from './allocate.js'
 
 const live = { transaction: { deletedAt: null } } satisfies Prisma.InstallmentWhereInput
@@ -307,7 +312,11 @@ export async function settleShareIn(
   userId: string,
   shareId: string,
   input: CreateSettlementInput,
-  { record = true } = {}, // quem quita várias de uma vez registra uma ação só
+  // Quem quita várias de uma vez registra uma ação só, juntando o estado de antes em `state`.
+  {
+    record = true,
+    state = newDestinationState(),
+  }: { record?: boolean; state?: DestinationState } = {},
 ) {
   const share = await tx.share.findFirst({
     where: { id: shareId, installment: { transaction: { userId, deletedAt: null } } },
@@ -334,12 +343,14 @@ export async function settleShareIn(
     settlement,
     input.destination ?? 'NONE',
     input.boxId,
+    state,
   )
   if (record) {
     await audit(tx, userId, {
       entityType: 'Settlement',
       entityId: settlement.id,
       action: 'create',
+      payload: state,
     })
   }
   return { ...settlement, destination, remainingCents: totals!.missingCents - input.amountCents }
@@ -352,29 +363,24 @@ export function removeSettlement(prisma: PrismaClient, userId: string, id: strin
       where: { id, share: { installment: { transaction: { userId, deletedAt: null } } } },
     })
     if (!settlement) throw notFound('Quitação não encontrada.')
-    // O destino e a caixinha ficam no registro: desfazer a remoção os coloca de volta.
-    const { destination } = settlement
-    const boxId =
-      destination === 'FLOAT'
-        ? (
-            await tx.savingsPart.findFirst({
-              where: {
-                invoice: {
-                  installments: { some: { shares: { some: { id: settlement.shareId } } } },
-                },
-              },
-              select: { boxId: true },
-            })
-          )?.boxId
-        : undefined
-    await revertDestination(tx, userId, id)
+    // O destino, a parte e o estado de antes ficam no registro: desfazer a remoção os põe de volta.
+    const { destination, floatPartId } = settlement
+    const state = await revertDestination(tx, userId, id)
     await tx.settlement.delete({ where: { id } })
     const { shareId, amountCents, paidOn, note } = settlement
     await audit(tx, userId, {
       entityType: 'Settlement',
       entityId: id,
       action: 'delete',
-      payload: { shareId, amountCents, paidOn: toDateText(paidOn), note, destination, boxId },
+      payload: {
+        shareId,
+        amountCents,
+        paidOn: toDateText(paidOn),
+        note,
+        destination,
+        floatPartId,
+        ...state,
+      },
     })
   })
 }

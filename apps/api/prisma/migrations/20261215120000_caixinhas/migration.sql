@@ -2,7 +2,8 @@
 CREATE TYPE "SettlementDestination" AS ENUM ('FLOAT', 'ADVANCE', 'NONE');
 
 -- AlterTable
-ALTER TABLE "Settlement" ADD COLUMN     "destination" "SettlementDestination" NOT NULL DEFAULT 'NONE';
+ALTER TABLE "Settlement" ADD COLUMN     "destination" "SettlementDestination" NOT NULL DEFAULT 'NONE',
+ADD COLUMN     "floatPartId" TEXT;
 
 -- CreateTable
 CREATE TABLE "SavingsPart" (
@@ -56,6 +57,9 @@ ALTER TABLE "SavingsPart" ADD CONSTRAINT "SavingsPart_boxId_fkey" FOREIGN KEY ("
 
 -- AddForeignKey
 ALTER TABLE "SavingsPart" ADD CONSTRAINT "SavingsPart_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "Invoice"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Settlement" ADD CONSTRAINT "Settlement_floatPartId_fkey" FOREIGN KEY ("floatPartId") REFERENCES "SavingsPart"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "InvoiceAdvance" ADD CONSTRAINT "InvoiceAdvance_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -200,6 +204,13 @@ JOIN "Card" c ON c."id" = i."cardId"
 WHERE q."open"
     AND NOT EXISTS (SELECT 1 FROM "SavingsPart" sp WHERE sp."invoiceId" = q."invoiceId")
 GROUP BY q."userId", q."invoiceId", c."name", i."dueDate";
+
+-- Cada quitação guardada no float sabe a parte onde o dinheiro entrou.
+UPDATE "Settlement" s
+SET "floatPartId" = sp."id"
+FROM "_quitacao" q
+JOIN "SavingsPart" sp ON sp."invoiceId" = q."invoiceId"
+WHERE q."open" AND s."id" = q."id";
 
 DROP TABLE "_quitacao";
 

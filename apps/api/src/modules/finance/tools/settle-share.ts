@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { ToolOption, WriteTool } from '../../../core/agent/registry.js'
 import { matchName } from '../domain/match.js'
 import { spreadPayment, type Payment } from '../domain/settle.js'
+import { newDestinationState } from '../invoices/advances.repository.js'
 import { listInvoices, settleShareIn } from '../invoices/invoices.repository.js'
 import { currentInvoices } from '../reports/current-invoices.js'
 import { defaultFloatBox } from '../savings/parts.repository.js'
@@ -205,19 +206,20 @@ export const settleShareTool: WriteTool<Args, Payload> = {
 
   async execute({ tx, userId }, { payments, destination }) {
     const ids: string[] = []
+    const state = newDestinationState()
     for (const { shareId, amountCents } of payments) {
       // Cada quitação vai para o float (ou adiantamento) da sua própria fatura.
       const input = { amountCents, destination }
       // Se uma parte mudou desde a proposta, o erro desfaz a transação inteira.
-      const settlement = await settleShareIn(tx, userId, shareId, input, { record: false })
+      const settlement = await settleShareIn(tx, userId, shareId, input, { record: false, state })
       ids.push(settlement.id)
     }
-    // Um registro só: "desfazer" volta o pagamento inteiro.
+    // Um registro só: "desfazer" volta o pagamento inteiro, com caixinhas e partes como estavam.
     await audit(tx, userId, {
       entityType: 'Settlement',
       entityId: ids[0]!,
       action: 'create',
-      payload: { ids },
+      payload: { ids, ...state },
     })
     return 'Quitação registrada.'
   },

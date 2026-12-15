@@ -4,6 +4,7 @@ import { financeUser } from '../../../test/finance.js'
 
 type Detail = {
   id: string
+  dueDate: string
   savedCents: number
   toSaveCents: number
   advancedCents: number
@@ -40,7 +41,8 @@ describe('adiantamentos e destino da quitação', () => {
         amountCents: 10_000,
       })
     ).body
-    return { id: invoice!.id, box, share: hers.installments[0]!.shares[0]!.id }
+    const installment = hers.installments[0]!
+    return { id: invoice!.id, box, share: installment.shares[0]!.id, installment: installment.id }
   }
   const detail = async (id: string) =>
     (await ctx.me.call<Detail>('GET', `/api/invoices/${id}`)).body
@@ -270,6 +272,92 @@ describe('adiantamentos e destino da quitação', () => {
     expect((await detail(id)).advances).toMatchObject([
       { amountCents: 4000, settlementId: reply.body.id },
     ])
+  })
+
+  it('remover a quitação FLOAT depois de mudar a parcela de fatura tira da parte de origem', async () => {
+    const { id, box, share, installment } = await setup()
+    const a = await detail(id)
+    const reply = await settle(share, 1500, { destination: 'FLOAT', boxId: box.id })
+    // A parcela vai para a fatura do mês seguinte, que tem o seu próprio float.
+    const [year, month] = a.dueDate.split('-').map(Number) as [number, number]
+    const next = new Date(Date.UTC(year, month, 10)).toISOString().slice(0, 10)
+    const moved = await ctx.me.call('PATCH', `/api/installments/${installment}`, {
+      dueDate: next,
+    })
+    expect(moved.status).toBe(200)
+    const b = (await ctx.me.call<{ id: string }[]>('GET', '/api/invoices')).body.find(
+      (invoice) => invoice.id !== id,
+    )!
+    await float(b.id, box.id, 2000)
+    expect(await balance(box.id)).toBe(13_500)
+
+    expect((await ctx.me.call('DELETE', `/api/settlements/${reply.body.id}`)).status).toBe(204)
+    expect((await detail(id)).floatPart!.amountCents).toBe(0)
+    expect((await detail(b.id)).floatPart!.amountCents).toBe(2000)
+    expect(await balance(box.id)).toBe(12_000)
+  })
+
+  it('pagar, remover a quitação ADVANCE, desfazer duas vezes: o adiantamento volta', async () => {
+    const { id, share } = await setup()
+    const reply = await settle(share, 4000, { destination: 'ADVANCE' })
+    await ctx.me.call('POST', `/api/invoices/${id}/pay`, {})
+    expect((await ctx.me.call('DELETE', `/api/settlements/${reply.body.id}`)).status).toBe(204)
+
+    expect((await undo()).body).toMatchObject({ entityType: 'Settlement', action: 'delete' })
+    expect((await undo()).body).toMatchObject({ entityType: 'Invoice', action: 'update' })
+    const current = await detail(id)
+    expect(current).toMatchObject({ paidOn: null, advancedCents: 4000 })
+    expect(current.advances).toMatchObject([{ amountCents: 4000, settlementId: reply.body.id }])
+    const [row] = await ctx.app.prisma.settlement.findMany({ where: { id: reply.body.id } })
+    expect(row!.destination).toBe('ADVANCE')
+  })
+
+  it('quitação FLOAT numa caixinha depois arquivada: remover e desfazer não travam', async () => {
+    const { id, box, share } = await setup()
+    const reply = await settle(share, 4000, { destination: 'FLOAT', boxId: box.id })
+    expect((await ctx.me.call('POST', `/api/savings/${box.id}/archive`)).status).toBe(204)
+    expect((await ctx.me.call('DELETE', `/api/settlements/${reply.body.id}`)).status).toBe(204)
+
+    expect((await undo()).body).toMatchObject({ entityType: 'Settlement', action: 'delete' })
+    const [row] = await ctx.app.prisma.settlement.findMany({ where: { id: reply.body.id } })
+    expect(row!.destination).toBe('FLOAT')
+    // Desfeito também o arquivamento, tudo volta a como estava depois da quitação.
+    expect((await undo()).body).toMatchObject({ entityType: 'SavingsBox' })
+    expect(await balance(box.id)).toBe(14_000)
+    expect(await detail(id)).toMatchObject({ savedCents: 4000 })
+    expect((await detail(id)).floatPart!.amountCents).toBe(4000)
+  })
+
+  it('desfazer a quitação FLOAT que criou a parte apaga a parte e devolve a data do saldo', async () => {
+    const { box, share } = await setup()
+    await ctx.me.call('PUT', `/api/savings/${box.id}/balance`, {
+      amountCents: 10_000,
+      updatedOn: '2026-12-01',
+    })
+    await settle(share, 1000, { destination: 'FLOAT', boxId: box.id })
+    expect(await ctx.app.prisma.savingsPart.count()).toBe(1)
+
+    expect((await undo()).body).toMatchObject({ entityType: 'Settlement', action: 'create' })
+    expect(await ctx.app.prisma.savingsPart.count()).toBe(0)
+    const saved = await ctx.app.prisma.savingsBox.findUniqueOrThrow({ where: { id: box.id } })
+    expect([saved.amountCents, saved.updatedOn.toISOString().slice(0, 10)]).toEqual([
+      10_000,
+      '2026-12-01',
+    ])
+  })
+
+  it('desfazer a quitação FLOAT que tirou a parte do arquivo a devolve ao arquivo com o valor', async () => {
+    const { id, box, share } = await setup()
+    const part = ((await float(id, box.id, 2500)).body as Detail).floatPart!
+    await ctx.me.call('POST', `/api/parts/${part.id}/archive`)
+    await settle(share, 1000, { destination: 'FLOAT', boxId: box.id })
+    expect((await detail(id)).floatPart).toMatchObject({ id: part.id, amountCents: 1000 })
+
+    await undo()
+    const [row] = await parts()
+    expect(row).toMatchObject({ id: part.id, amountCents: 2500 })
+    expect(row!.archivedAt).not.toBeNull()
+    expect(await balance(box.id)).toBe(12_500)
   })
 
   it('outro usuário: 404 em adiantar, remover e quitar com caixinha dele', async () => {

@@ -199,6 +199,18 @@ export async function revertSavings(
       : saved
         ? { boxes: [{ ...(record as BoxState), id: entry.entityId }] }
         : {}
+  await restoreSavings(tx, state)
+  if (entry.action === 'create') {
+    if (entry.entityType === 'SavingsBox') {
+      await tx.savingsBox.delete({ where: { id: entry.entityId } })
+    } else {
+      await tx.savingsPart.delete({ where: { id: entry.entityId } })
+    }
+  }
+}
+
+/** Devolve caixinhas e partes ao estado guardado. */
+export async function restoreSavings(tx: Tx, state: SavingsPayload) {
   for (const { id, archivedAt, ...part } of state.parts ?? []) {
     await tx.savingsPart.update({
       where: { id },
@@ -214,12 +226,5 @@ export async function revertSavings(
         archivedAt: archivedAt && new Date(archivedAt),
       },
     })
-  }
-  if (entry.action === 'create') {
-    if (entry.entityType === 'SavingsBox') {
-      await tx.savingsBox.delete({ where: { id: entry.entityId } })
-    } else {
-      await tx.savingsPart.delete({ where: { id: entry.entityId } })
-    }
   }
 }

@@ -373,6 +373,16 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
       ['Eu', 50_000, 'NONE'],
     ])
 
+    // Cada quitação guardada no float aponta para a parte da sua fatura; as outras, para nenhuma.
+    const settlements = await prisma.settlement.findMany({
+      include: { share: { include: { installment: true } }, floatPart: true },
+    })
+    for (const s of settlements) {
+      expect(s.floatPart?.invoiceId ?? null).toBe(
+        s.destination === 'FLOAT' ? s.share.installment.invoiceId : null,
+      )
+    }
+
     // O "no cofrinho" das faturas não pagas não mudou (parte de float + adiantamentos).
     expect(before.size).toBe(4)
     for (const [invoiceId, savedCents] of before) {
@@ -491,11 +501,11 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
       },
     })
     // Os cofrinhos de antes: o do float da fatura (arquivado pelo pagamento) e um solto.
-    const [{ id: floatBoxId }] = await prisma.$queryRaw<{ id: string }[]>`
+    const [floatBox] = await prisma.$queryRaw<{ id: string }[]>`
       INSERT INTO "SavingsBox" ("id", "userId", "name", "amountCents", "updatedOn", "invoiceId", "archivedAt")
       VALUES (gen_random_uuid()::text, ${userId}, 'Float Cartão A', 0, '2026-12-01', ${invoice.id}, now())
       RETURNING "id"`
-    const [{ id: looseBoxId }] = await prisma.$queryRaw<{ id: string }[]>`
+    const [looseBox] = await prisma.$queryRaw<{ id: string }[]>`
       INSERT INTO "SavingsBox" ("id", "userId", "name", "amountCents", "updatedOn")
       VALUES (gen_random_uuid()::text, ${userId}, 'Reserva', 9000, '2026-12-02')
       RETURNING "id"`
@@ -512,7 +522,7 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
           payload: {
             settlementIds: [paidSettlement.id],
             savingsBox: {
-              id: floatBoxId,
+              id: floatBox!.id,
               amountCents: 3_000,
               updatedOn: '2026-11-30',
               archivedAt: null,
@@ -524,7 +534,7 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
           userId,
           source: 'APP',
           entityType: 'SavingsBox',
-          entityId: looseBoxId,
+          entityId: looseBox!.id,
           action: 'create',
           createdAt: at(2),
         },
@@ -532,7 +542,7 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
           userId,
           source: 'APP',
           entityType: 'SavingsBox',
-          entityId: looseBoxId,
+          entityId: looseBox!.id,
           action: 'update',
           payload: {
             name: 'Reserva',

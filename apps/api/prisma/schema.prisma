@@ -222,7 +222,8 @@ model SavingsPart {
   archivedAt  DateTime?  @db.Timestamptz(3)
   createdAt   DateTime   @default(now()) @db.Timestamptz(3)
 
-  advances InvoiceAdvance[]
+  advances    InvoiceAdvance[]
+  settlements Settlement[]
 
   @@index([boxId])
   @@index([userId, archivedAt])
@@ -287,6 +288,10 @@ model Settlement {
   paidOn      DateTime              @db.Date
   note        String?
   destination SettlementDestination @default(NONE)
+  // A parte de float onde o dinheiro entrou (FLOAT): remover a quitação tira dela, mesmo que a
+  // parcela tenha mudado de fatura depois.
+  floatPartId String?
+  floatPart   SavingsPart?          @relation(fields: [floatPartId], references: [id], onDelete: SetNull)
   createdAt   DateTime              @default(now()) @db.Timestamptz(3)
 
   advance InvoiceAdvance?

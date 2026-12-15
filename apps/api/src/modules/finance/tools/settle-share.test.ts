@@ -211,8 +211,9 @@ describe('settle_share', () => {
       await confirm(proposed.id)
       expect(await parts()).toEqual([2500, 4000])
 
+      // As partes que a quitação criou saem junto: nenhuma parte zerada fica para trás.
       await ctx.me.call('POST', '/api/undo')
-      expect(await parts()).toEqual([0, 0])
+      expect(await parts()).toEqual([])
       const [saved] = await ctx.app.prisma.savingsBox.findMany()
       expect(saved!.amountCents).toBe(10_000)
     })

@@ -2,12 +2,59 @@ import type { CreateAdvanceInput, SettlementDestination } from '@fluxo/shared'
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
 import { notFound, today } from '../refs.js'
-import { defaultFloatBox, floatPartName, shiftBoxBalance } from '../savings/parts.repository.js'
-import { activeBox } from '../savings/savings.repository.js'
+import type { SavingsBox, SavingsPart } from '../../../generated/prisma/client.js'
+import {
+  defaultFloatBox,
+  floatPartName,
+  restoreSavings,
+  shiftBoxBalance,
+} from '../savings/parts.repository.js'
+import {
+  activeBox,
+  boxSnapshot,
+  partSnapshot,
+  type BoxState,
+  type PartState,
+} from '../savings/savings.repository.js'
 import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.js'
 import { getInvoice } from './invoices.repository.js'
 
 type SettlementRow = { id: string; shareId: string; amountCents: number }
+
+/** O adiantamento que a remoção de uma quitação apagou, para o desfazer recriar. */
+type AdvanceState = {
+  id: string
+  invoiceId: string
+  amountCents: number
+  paidOn: string
+  fromPartId: string | null
+}
+
+/**
+ * O que o destino de uma quitação tocou, guardado antes de mexer, para o desfazer pôr de volta
+ * exatamente como estava: caixinhas e partes (o primeiro estado de cada), as partes que nasceram
+ * e o adiantamento que saiu.
+ */
+export type DestinationState = {
+  boxes: BoxState[]
+  parts: PartState[]
+  createdPartIds: string[]
+  advance?: AdvanceState
+}
+
+export const newDestinationState = (): DestinationState => ({
+  boxes: [],
+  parts: [],
+  createdPartIds: [],
+})
+
+// Guarda o estado de antes só da primeira vez: numa quitação em lote, a segunda mexida na mesma
+// parte não pode sobrescrever o original. Parte que nasceu no lote só precisa sair.
+function remember(state: DestinationState, part: SavingsPart | null, box: SavingsBox | null) {
+  if (part && !state.createdPartIds.includes(part.id) && !state.parts.some((p) => p.id === part.id))
+    state.parts.push(partSnapshot(part))
+  if (box && !state.boxes.some((b) => b.id === box.id)) state.boxes.push(boxSnapshot(box))
+}
 
 // A fatura da parcela de uma quitação, com o cartão (o nome da parte vem dele).
 const invoiceOfShare = (tx: Tx, shareId: string) =>
@@ -19,7 +66,8 @@ const invoiceOfShare = (tx: Tx, shareId: string) =>
 /**
  * Manda o dinheiro de uma quitação para o destino: soma na parte de float da fatura (e no saldo da
  * caixinha) ou vira adiantamento. Fatura paga, ou parte sem fatura, fica só quitada. Devolve o
- * destino que valeu e o grava na quitação, para o desfazer saber o que tirar.
+ * destino que valeu e o grava na quitação, com a parte de float, para a remoção saber de onde
+ * tirar; o estado de antes vai para `state`, para o desfazer.
  */
 export async function applyDestination(
   tx: Tx,
@@ -27,10 +75,12 @@ export async function applyDestination(
   settlement: SettlementRow & { paidOn: Date },
   destination: SettlementDestination,
   boxId?: string,
+  state: DestinationState = newDestinationState(),
 ): Promise<SettlementDestination> {
   const invoice = destination === 'NONE' ? null : await invoiceOfShare(tx, settlement.shareId)
   if (!invoice || invoice.paidAt) return 'NONE'
   const { amountCents } = settlement
+  let floatPartId: string | null = null
 
   if (destination === 'ADVANCE') {
     await tx.invoiceAdvance.create({
@@ -47,6 +97,8 @@ export async function applyDestination(
     const part = invoice.floatPart
     if (part && !part.archivedAt && !part.box.archivedAt) {
       // A fatura já tem parte: ela manda na caixinha.
+      remember(state, part, part.box)
+      floatPartId = part.id
       await tx.savingsPart.update({
         where: { id: part.id },
         data: { amountCents: part.amountCents + amountCents },
@@ -56,14 +108,16 @@ export async function applyDestination(
       const chosen = boxId ?? (await defaultFloatBox(tx, userId))?.id
       if (!chosen) throw new AppError(409, 'NO_BOX', 'Crie uma caixinha para guardar o float.')
       const box = await activeBox(tx, userId, chosen)
+      remember(state, part, box)
       if (part) {
         // Arquivada à mão: volta do arquivo, como no PUT do float.
+        floatPartId = part.id
         await tx.savingsPart.update({
           where: { id: part.id },
           data: { boxId: box.id, amountCents, archivedAt: null },
         })
       } else {
-        await tx.savingsPart.create({
+        const created = await tx.savingsPart.create({
           data: {
             userId,
             boxId: box.id,
@@ -72,36 +126,56 @@ export async function applyDestination(
             invoiceId: invoice.id,
           },
         })
+        state.createdPartIds.push(created.id)
+        floatPartId = created.id
       }
       await shiftBoxBalance(tx, box, amountCents, day)
     }
   }
-  await tx.settlement.update({ where: { id: settlement.id }, data: { destination } })
+  await tx.settlement.update({ where: { id: settlement.id }, data: { destination, floatPartId } })
   return destination
 }
 
 /**
- * Desfaz o destino de uma quitação antes de ela sair (remover ou desfazer). Subtração por valor,
- * parando em zero. Fatura paga: o pagamento já tirou a parte do saldo, não há o que tirar.
+ * Tira o destino de uma quitação antes de ela sair à mão: subtração por valor, parando em zero, da
+ * parte onde o dinheiro entrou (mesmo que a parcela tenha mudado de fatura), ou apaga o
+ * adiantamento ligado. Fatura da parte já paga: o pagamento já tirou a parte do saldo. Devolve o
+ * estado de antes, para o desfazer.
  */
-export async function revertDestination(tx: Tx, userId: string, settlementId: string) {
+export async function revertDestination(
+  tx: Tx,
+  userId: string,
+  settlementId: string,
+  state: DestinationState = newDestinationState(),
+) {
   const settlement = await tx.settlement.findFirst({
     where: { id: settlementId, share: { installment: { transaction: { userId } } } },
-    include: { share: { include: { installment: { select: { invoiceId: true } } } } },
+    include: {
+      advance: true,
+      share: { include: { installment: { select: { invoiceId: true } } } },
+    },
   })
-  if (!settlement || settlement.destination === 'NONE') return
+  if (!settlement || settlement.destination === 'NONE') return state
 
   if (settlement.destination === 'ADVANCE') {
-    await tx.invoiceAdvance.deleteMany({ where: { settlementId } })
-    return
+    const { advance } = settlement
+    if (advance) {
+      const { id, invoiceId, amountCents, fromPartId } = advance
+      state.advance = { id, invoiceId, amountCents, paidOn: toDateText(advance.paidOn), fromPartId }
+      await tx.invoiceAdvance.delete({ where: { id } })
+    }
+    return state
   }
+  const include = { box: true, invoice: { select: { paidAt: true } } } as const
+  // Quitações de antes da coluna não sabem a parte: vale a da fatura atual da parcela.
   const invoiceId = settlement.share.installment.invoiceId
-  const invoice =
-    invoiceId &&
-    (await tx.invoice.findUnique({ where: { id: invoiceId }, select: { paidAt: true } }))
-  if (!invoiceId || !invoice || invoice.paidAt) return
-  const part = await tx.savingsPart.findUnique({ where: { invoiceId }, include: { box: true } })
-  if (!part) return
+  const part = settlement.floatPartId
+    ? await tx.savingsPart.findUnique({ where: { id: settlement.floatPartId }, include })
+    : invoiceId
+      ? await tx.savingsPart.findUnique({ where: { invoiceId }, include })
+      : null
+  if (!part || part.invoice?.paidAt) return state
+  remember(state, part, part.box)
   const day = await today(tx, userId)
   if (!part.archivedAt && !part.box.archivedAt) {
     await tx.savingsPart.update({
@@ -110,6 +184,18 @@ export async function revertDestination(tx: Tx, userId: string, settlementId: st
     })
   }
   await shiftBoxBalance(tx, part.box, -settlement.amountCents, day)
+  return state
+}
+
+/**
+ * Desfaz o destino pelo estado guardado: caixinhas e partes voltam como estavam e as partes que
+ * nasceram saem. Não passa por caixinha ativa: o desfazer não pode travar numa caixinha arquivada.
+ */
+export async function restoreDestination(tx: Tx, userId: string, state: Partial<DestinationState>) {
+  await restoreSavings(tx, { boxes: state.boxes ?? [], parts: state.parts ?? [] })
+  if (state.createdPartIds?.length) {
+    await tx.savingsPart.deleteMany({ where: { id: { in: state.createdPartIds }, userId } })
+  }
 }
 
 /** Devolve ao saldo (e à parte, se ainda ativa) o dinheiro que o adiantamento tirou. */
