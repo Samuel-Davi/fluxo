@@ -110,7 +110,7 @@ Fluxo (ADR 0007): comando digitado na web ou falado ao `jarvis-claps` → `POST 
 - [x] **Fase 1 — Login, cartões e pessoas**: auth, segurança, CI/CD, deploy no Render + Neon.
 - [x] **Fase 2 — Web instalável**: gasto por formulário e lista, usada no celular.
 - [ ] **Fase 3 — Finanças completas**: datas/timezone, fatura, parcelas, divisão, quitação, entradas, alterar, remover, desfazer, telas de fatura. Depois dela, **vitrine v1** (README, currículo, LinkedIn). **Marco: já dá para aplicar a vagas com este projeto.** _Em 12/12/2026 o código está pronto e publicado; falta conferir o fechamento com faturas reais._
-- [ ] **Fase 4 — Comandos por regras**: confirmação, campo de comando na web.
+- [ ] **Fase 4 — Comandos por regras**: confirmação, campo de comando na web. _Em 15/12/2026 o código está na `main` (PR #19); falta medir com frases novas e rodar a frase de referência no celular._
 - [ ] **Fase 5 — Demonstração com LLM**: dados fictícios, vídeo.
 - [ ] **Fase 6 — Integração com o `jarvis-claps`**: token com escopos, catálogo de ferramentas, voz no PC.
 - [ ] **Depois**: AWS e checklist OWASP, tarefas (MVP), vitrine v2, recorrência, importação opcional do Notion, app nativo ou Capacitor se a web não bastar (ADR 0005), convite de testadores com checklist de LGPD.
