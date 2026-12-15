@@ -127,8 +127,8 @@ Outros comandos: `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` e `p
 ## Próximos passos
 
 1. Comandos de texto por regras, com confirmação antes de gravar.
-2. Integração com o `jarvis-claps`, para consultar e lançar por voz no PC.
-3. Demonstração com um LLM, só com dados fictícios.
+2. Demonstração com um LLM, só com dados fictícios.
+3. Integração com o `jarvis-claps`, para consultar e lançar por voz no PC.
 4. Tarefas e projetos com percentual de progresso.
 
 A ordem completa está no [story map](docs/story-map.md). Os critérios de cada passo estão no [roteiro](passo-a-passo.md).
