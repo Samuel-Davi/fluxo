@@ -172,6 +172,8 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
     const withBox = await invoice(shift(today, 20))
     const noBox = await invoice(shift(today, 50))
     const closed = await invoice(shift(today, -5))
+    // Fecha hoje no fuso do usuário: já está fechada.
+    const closesToday = await invoice(today)
     const paid = await invoice(shift(today, -40), shift(today, -33))
 
     // Um gasto na fatura, dividido entre mim e a Ana, com as quitações de cada um.
@@ -221,7 +223,8 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
     }
     await expense(withBox.id, { ana: [10_000], me: [5_000] })
     await expense(noBox.id, { ana: [4_000, 3_000], me: [] })
-    await expense(closed.id, { ana: [6_000, 2_000], me: [] })
+    await expense(closed.id, { ana: [6_000, 2_000], me: [1_000] })
+    await expense(closesToday.id, { ana: [1_500], me: [] })
     await expense(paid.id, { ana: [7_000], me: [50_000] })
 
     // Os cofrinhos de antes: dois na Conta A (um é o float da fatura), um ativo e um arquivado
@@ -236,19 +239,19 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
         (gen_random_uuid()::text, ${userId}, 'Antigo', ${contaB.id}, 1000, '2026-11-01', NULL, now()),
         (gen_random_uuid()::text, ${userId}, 'Migrado', NULL, 5000, '2026-11-20', NULL, NULL)`
 
-    return { userId, contaA, contaB, withBox, noBox, closed, paid }
+    return { userId, contaA, contaB, withBox, noBox, closed, closesToday, paid }
   }
 
-  // "No cofrinho" antes, por fatura não paga: quitações dos outros + cofrinho ativo ligado.
-  // As quitações do "Eu" ficam NONE pelo desenho, então não entram na conta.
+  // "No cofrinho" antes, pela fórmula antiga: todas as quitações da fatura não paga (de gastos
+  // não removidos, "Eu" também) + o cofrinho ativo ligado a ela.
   async function savedBefore() {
     const { rows } = await run(`
       SELECT i."id",
         COALESCE((SELECT SUM(s."amountCents") FROM "Settlement" s
           JOIN "Share" sh ON sh."id" = s."shareId"
-          JOIN "Person" p ON p."id" = sh."personId"
           JOIN "Installment" ins ON ins."id" = sh."installmentId"
-          WHERE ins."invoiceId" = i."id" AND NOT p."isSelf"), 0)
+          JOIN "Transaction" t ON t."id" = ins."transactionId"
+          WHERE ins."invoiceId" = i."id" AND t."deletedAt" IS NULL), 0)
         + COALESCE((SELECT b."amountCents" FROM "SavingsBox" b
           WHERE b."invoiceId" = i."id" AND b."archivedAt" IS NULL), 0) AS "savedCents"
       FROM "Invoice" i WHERE i."paidAt" IS NULL`)
@@ -274,7 +277,7 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
     ).map((s) => [s.share.person.name, s.amountCents, s.destination])
 
   it('uma caixinha por conta, com os cofrinhos como partes e o float das quitações', async () => {
-    const { userId, contaA, contaB, withBox, noBox, closed, paid } = await oldState()
+    const { userId, contaA, contaB, withBox, noBox, closed, closesToday, paid } = await oldState()
     const before = await savedBefore()
 
     await run(copySql('20261215120000_caixinhas'))
@@ -294,8 +297,8 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
     }))
     expect(view).toEqual(
       expect.arrayContaining([
-        // Conta A: saldo = soma dos cofrinhos; a parte de float soma a quitação da Ana (10.000)
-        // e o saldo não muda. É a de atualização mais recente, então recebe o float novo.
+        // Conta A: saldo = soma dos cofrinhos; a parte de float soma as quitações da Ana (10.000)
+        // e do "Eu" (5.000), e o saldo não muda. É a de atualização mais recente, então recebe o float novo.
         {
           name: 'Caixinha',
           accountId: contaA.id,
@@ -303,7 +306,7 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
           updatedOn: '2026-12-10',
           archived: false,
           parts: [
-            ['Float Cartão A', 30_000, withBox.id, false],
+            ['Float Cartão A', 35_000, withBox.id, false],
             [`Float Cartão A · vence ${ddmm(noBox.dueDate)}`, 7_000, noBox.id, false],
             ['Reserva', 50_000, null, false],
           ],
@@ -336,20 +339,22 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
     )
     expect(view).toHaveLength(4)
 
-    // Fatura fechada e não paga: cada quitação da Ana vira um adiantamento.
+    // Fatura fechada e não paga: cada quitação vira um adiantamento.
     const advances = await prisma.invoiceAdvance.findMany({
       where: { invoiceId: closed.id },
       include: { settlement: true },
       orderBy: { amountCents: 'asc' },
     })
     expect(advances.map((a) => [a.userId, a.amountCents, a.settlement?.amountCents])).toEqual([
+      [userId, 1_000, 1_000],
       [userId, 2_000, 2_000],
       [userId, 6_000, 6_000],
     ])
-    expect(await prisma.invoiceAdvance.count()).toBe(2)
+    expect(await prisma.invoiceAdvance.count({ where: { invoiceId: closesToday.id } })).toBe(1)
+    expect(await prisma.invoiceAdvance.count()).toBe(4)
 
     expect(await destinations(withBox.id)).toEqual([
-      ['Eu', 5_000, 'NONE'],
+      ['Eu', 5_000, 'FLOAT'],
       ['Ana', 10_000, 'FLOAT'],
     ])
     expect(await destinations(noBox.id)).toEqual([
@@ -357,16 +362,18 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
       ['Ana', 4_000, 'FLOAT'],
     ])
     expect(await destinations(closed.id)).toEqual([
+      ['Eu', 1_000, 'ADVANCE'],
       ['Ana', 2_000, 'ADVANCE'],
       ['Ana', 6_000, 'ADVANCE'],
     ])
+    expect(await destinations(closesToday.id)).toEqual([['Ana', 1_500, 'ADVANCE']])
     expect(await destinations(paid.id)).toEqual([
       ['Ana', 7_000, 'NONE'],
       ['Eu', 50_000, 'NONE'],
     ])
 
     // O "no cofrinho" das faturas não pagas não mudou (parte de float + adiantamentos).
-    expect(before.size).toBe(3)
+    expect(before.size).toBe(4)
     for (const [invoiceId, savedCents] of before) {
       expect(await savedAfter(invoiceId)).toBe(savedCents)
     }

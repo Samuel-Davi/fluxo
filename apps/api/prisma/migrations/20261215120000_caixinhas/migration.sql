@@ -120,7 +120,8 @@ DELETE FROM "SavingsBox" WHERE "id" NOT IN (SELECT "id" FROM "_caixinha");
 
 DROP TABLE "_caixinha";
 
--- 3. Quitações de outras pessoas (não "Eu") em faturas não pagas, de gastos não removidos.
+-- 3. Quitações (de todos, "Eu" também) em faturas não pagas, de gastos não removidos: antes,
+-- todas contavam no "no cofrinho".
 -- Aberta = o fechamento ainda não chegou no fuso do usuário.
 CREATE TEMP TABLE "_quitacao" AS
 SELECT
@@ -132,12 +133,11 @@ SELECT
     i."closingDate" > (now() AT TIME ZONE u."timezone")::date AS "open"
 FROM "Settlement" s
 JOIN "Share" sh ON sh."id" = s."shareId"
-JOIN "Person" p ON p."id" = sh."personId"
 JOIN "Installment" ins ON ins."id" = sh."installmentId"
 JOIN "Transaction" t ON t."id" = ins."transactionId"
 JOIN "Invoice" i ON i."id" = ins."invoiceId"
 JOIN "User" u ON u."id" = i."userId"
-WHERE NOT p."isSelf" AND i."paidAt" IS NULL AND t."deletedAt" IS NULL;
+WHERE i."paidAt" IS NULL AND t."deletedAt" IS NULL;
 
 UPDATE "Settlement" s
 SET "destination" = (CASE WHEN q."open" THEN 'FLOAT' ELSE 'ADVANCE' END)::"SettlementDestination"
