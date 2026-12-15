@@ -26,11 +26,11 @@ Critério de sucesso: a tabela do Notion pode ser abandonada; a tela mostra o to
 
 ## Caminhos considerados
 
-| Caminho | A favor | Contra |
-| --- | --- | --- |
+| Caminho                                            | A favor                                                                     | Contra                                                                   |
+| -------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | **A. Um cofrinho só, fatura opcional (escolhido)** | Um lugar para "quanto tenho e onde"; o float sabe a conta e entra no total. | Troca depósitos por saldo: migração, mudança em `floatOf` e no desfazer. |
-| B. Cofrinhos à parte, float como hoje | Não mexe no que funciona. | Dois jeitos de guardar; o float não tem conta e fica fora do total. |
-| C. Cofrinhos sem ligação com a fatura | Menor. | O float sai do total ou é lançado duas vezes. |
+| B. Cofrinhos à parte, float como hoje              | Não mexe no que funciona.                                                   | Dois jeitos de guardar; o float não tem conta e fica fora do total.      |
+| C. Cofrinhos sem ligação com a fatura              | Menor.                                                                      | O float sai do total ou é lançado duas vezes.                            |
 
 O Samuel escolheu A depois de ver os protótipos dos dois.
 
@@ -71,16 +71,16 @@ A linha "No cofrinho X · falta guardar Y" de cada cartão continua igual, agora
 
 Tabela nova `SavingsBox`:
 
-| Campo | Tipo | Nota |
-| --- | --- | --- |
-| `id`, `userId` | | |
-| `name` | `String` | descrição |
-| `accountId` | `String?` | conta onde o dinheiro está; nulo só nos migrados ("sem conta" na tela) |
-| `amountCents` | `Int` | ≥ 0 |
-| `updatedOn` | `@db.Date` | data da última atualização |
-| `note` | `String?` | observação |
-| `invoiceId` | `String? @unique` | só no float |
-| `archivedAt`, `createdAt` | | |
+| Campo                     | Tipo              | Nota                                                                   |
+| ------------------------- | ----------------- | ---------------------------------------------------------------------- |
+| `id`, `userId`            |                   |                                                                        |
+| `name`                    | `String`          | descrição                                                              |
+| `accountId`               | `String?`         | conta onde o dinheiro está; nulo só nos migrados ("sem conta" na tela) |
+| `amountCents`             | `Int`             | ≥ 0                                                                    |
+| `updatedOn`               | `@db.Date`        | data da última atualização                                             |
+| `note`                    | `String?`         | observação                                                             |
+| `invoiceId`               | `String? @unique` | só no float                                                            |
+| `archivedAt`, `createdAt` |                   |                                                                        |
 
 `FloatDeposit` sai do schema.
 

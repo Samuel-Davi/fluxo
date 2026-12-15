@@ -33,10 +33,12 @@ Branch `feat/cofrinhos`, a partir da `main`. O primeiro commit leva o desenho e 
 ### Task 1: Contas em Cadastros
 
 **Files:**
+
 - Modify: `packages/shared/src/finance/catalog.ts`, `apps/api/src/modules/finance/catalog/catalog.repository.ts`, `catalog.routes.ts`, `catalog.routes.test.ts`
 - Create: `apps/web/src/catalog/AccountsSection.tsx`; Modify: `CatalogPage.tsx`, `CatalogPage.test.tsx`
 
 **Interfaces:**
+
 - Produces: `createAccountInput = z.object({ name: nameField, kind: accountKind.default('SAVINGS') })`; `createAccount(prisma, userId, input): Promise<AccountResponse>`; `archiveAccount(prisma, userId, id): Promise<void>`. Rotas `POST /api/accounts` (201), `POST /api/accounts/:id/archive` (204).
 
 - [ ] **Step 1: testes de rota** em `catalog.routes.test.ts`:
@@ -54,11 +56,13 @@ Branch `feat/cofrinhos`, a partir da `main`. O primeiro commit leva o desenho e 
 ### Task 2: Tabela, migração e regras de domínio
 
 **Files:**
+
 - Modify: `apps/api/prisma/schema.prisma`; Create: `apps/api/prisma/migrations/20261214200000_savings/migration.sql`
 - Modify: `apps/api/src/modules/finance/domain/float.ts`, `float.test.ts`; Create: `domain/savings.ts`, `domain/savings.test.ts`
 - Create: `apps/api/src/modules/finance/savings/migration.test.ts`
 
 **Interfaces:**
+
 - Produces: modelo `SavingsBox` com os campos da tabela do desenho (`accountId` com `onDelete: Restrict`, `invoiceId @unique` com `onDelete: Cascade`, `@@index([userId, archivedAt])`). Relações `Account.savings`, `Invoice.savings SavingsBox?`, `User.savings`.
 - `floatOf({ totalCents, settledCents, boxCents, paid }): Float` (só o nome `depositedCents` → `boxCents` muda).
 - `savingsTotals(boxes: { accountId: string | null; amountCents: number }[]): { totalCents: number; byAccount: { accountId: string | null; totalCents: number }[] }`, `byAccount` em ordem decrescente de total, sem contas com total 0.
@@ -75,11 +79,13 @@ Branch `feat/cofrinhos`, a partir da `main`. O primeiro commit leva o desenho e 
 ### Task 3: API de cofrinhos e fatura
 
 **Files:**
+
 - Create: `packages/shared/src/finance/savings.ts` (e exportar em `packages/shared/src/index.ts`); Modify: `packages/shared/src/finance/invoices.ts`, `catalog.ts` (enum do `undoResponse`)
 - Create: `apps/api/src/modules/finance/savings/savings.repository.ts`, `savings.routes.ts`, `savings.routes.test.ts`
 - Modify: `invoices/invoices.repository.ts`, `invoices/invoices.routes.ts`, `invoices/float.repository.ts`, `invoices/float.routes.test.ts`, `write.ts`, `undo/undo.repository.ts`, `apps/api/src/app.ts`
 
 **Interfaces:**
+
 - Consumes: `savingsTotals`, `floatOf` (Tarefa 2).
 - Shared:
   - `balanceField = z.number().int().min(0).max(100_000_000)`
@@ -113,10 +119,12 @@ Branch `feat/cofrinhos`, a partir da `main`. O primeiro commit leva o desenho e 
 ### Task 4: Web
 
 **Files:**
+
 - Create: `apps/web/src/savings/SavingsPage.tsx`, `SavingsPage.test.tsx`, `SavingsForm.tsx`
 - Modify: `apps/web/src/App.tsx`, `Layout.tsx`, `lib/types.ts`, `invoices/FloatPanel.tsx`, `FloatPanel.test.tsx`, `InvoicesPage.test.tsx`, `test/overview.ts`, `ui/HideValues.test.tsx`, `styles.css`
 
 **Interfaces:**
+
 - Consumes: rotas e tipos da Tarefa 3.
 - Rota `/cofrinhos`; aba `{ to: '/cofrinhos', label: 'Cofrinhos', title: 'Cofrinhos', icon: <ícone de cofrinho, adicionar em Icon.tsx> }`.
 
