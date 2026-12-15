@@ -31,12 +31,21 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * Faturas a avisar no Início: não pagas que vencem em até `days` dias a partir de `today`
- * (no fuso do usuário), e as vencidas enquanto não forem pagas. Ordenadas por vencimento.
+ * (no fuso do usuário), e as vencidas há até `overdueDays` dias enquanto não forem pagas (as mais
+ * antigas são de antes do "Paguei a fatura" e nunca foram marcadas). Sem nada a tirar nem a pagar
+ * (tudo adiantado), não há o que avisar. Ordenadas por vencimento.
  */
-export function dueReminders(invoices: ReminderInput[], today: string, days = 3): Reminder[] {
+export function dueReminders(
+  invoices: ReminderInput[],
+  today: string,
+  days = 3,
+  overdueDays = 30,
+): Reminder[] {
   return invoices
     .map((invoice) => ({ invoice, daysLeft: daysBetween(today, invoice.dueDate) }))
-    .filter(({ invoice, daysLeft }) => !invoice.paid && daysLeft <= days)
+    .filter(
+      ({ invoice, daysLeft }) => !invoice.paid && daysLeft <= days && daysLeft >= -overdueDays,
+    )
     .sort((a, b) => a.invoice.dueDate.localeCompare(b.invoice.dueDate))
     .map(({ invoice, daysLeft }) => ({
       invoiceId: invoice.invoiceId,
@@ -47,4 +56,5 @@ export function dueReminders(invoices: ReminderInput[], today: string, days = 3)
       boxName: invoice.boxName,
       payCents: Math.max(invoice.totalCents - invoice.advancedCents, 0),
     }))
+    .filter((reminder) => reminder.payCents > 0 || reminder.takeOutCents > 0)
 }

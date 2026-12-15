@@ -57,7 +57,7 @@ describe('dueReminders', () => {
     const [partial, over] = dueReminders(
       [
         invoice({ invoiceId: 'a', dueDate: '2026-12-16', advancedCents: 30_000 }),
-        invoice({ invoiceId: 'b', dueDate: '2026-12-17', advancedCents: 60_000 }),
+        invoice({ invoiceId: 'b', dueDate: '2026-12-17', advancedCents: 60_000, partCents: 1 }),
       ],
       today,
     )
@@ -75,6 +75,25 @@ describe('dueReminders', () => {
       today,
     ).map((r) => r.invoiceId)
     expect(ids).toEqual(['a', 'b', 'c'])
+  })
+
+  it('vencida há 30 dias ainda avisa; há 31, não (faturas antigas nunca marcadas como pagas)', () => {
+    const reminders = dueReminders(
+      [
+        invoice({ invoiceId: 'a', dueDate: '2026-11-15' }),
+        invoice({ invoiceId: 'b', dueDate: '2026-11-14' }),
+      ],
+      today,
+    )
+    expect(reminders.map((r) => [r.invoiceId, r.daysLeft])).toEqual([['a', -30]])
+  })
+
+  it('aceita outro limite de dias de atraso', () => {
+    expect(dueReminders([invoice({ dueDate: '2026-12-10' })], today, 3, 4)).toEqual([])
+  })
+
+  it('não avisa quando já não há nada a tirar nem a pagar (tudo adiantado)', () => {
+    expect(dueReminders([invoice({ advancedCents: 50_000, partCents: 0 })], today)).toEqual([])
   })
 
   it('aceita outro limite de dias', () => {
