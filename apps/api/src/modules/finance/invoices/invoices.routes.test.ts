@@ -6,6 +6,7 @@ type Totals = { totalCents: number; paidCents: number; missingCents: number }
 type Invoice = Totals & { id: string; cardName: string; dueDate: string; closingDate: string }
 type Detail = Invoice & {
   floatPart: unknown
+  advances: unknown[]
   people: (Totals & { personId: string; personName: string })[]
   items: {
     installmentId: string
@@ -76,8 +77,9 @@ describe('faturas, quitação e ajuste de parcela', () => {
     const list = await invoices()
     expect(list).toHaveLength(3)
     for (const item of list) {
-      const { people, items, floatPart, ...summary } = await detail(item.id)
+      const { people, items, floatPart, advances, ...summary } = await detail(item.id)
       expect(floatPart).toBeNull()
+      expect(advances).toEqual([])
       expect(people.length).toBeGreaterThan(0)
       expect(items.length).toBeGreaterThan(0)
       expect(item).toEqual(summary)

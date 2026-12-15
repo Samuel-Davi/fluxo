@@ -130,4 +130,80 @@ describe('settle_share', () => {
 
     expect((await call({ person: 'ana' })).message).toBe('Ana não deve nada nas faturas atuais.')
   })
+
+  describe('destino', () => {
+    const box = async (name: string) => {
+      const accountId = (
+        await ctx.me.call<{ id: string }>('POST', '/api/accounts', { name: 'Conta Fictícia' })
+      ).body.id
+      return (
+        await ctx.me.call<{ id: string }>('POST', '/api/savings', {
+          name,
+          accountId,
+          amountCents: 10_000,
+        })
+      ).body.id
+    }
+    const parts = async () =>
+      (await ctx.app.prisma.savingsPart.findMany({ orderBy: { amountCents: 'asc' } })).map(
+        (part) => part.amountCents,
+      )
+
+    it('com caixinha, o padrão é guardar no float da fatura', async () => {
+      const boxId = await box('Conta Banco')
+      await owes(4000)
+
+      const proposed = await call({ person: 'ana' })
+      expect(proposed.message).toBe(
+        'Registrar R$ 40,00 pagos por Ana, em 1 compra. Não fica nada em aberto. ' +
+          'Guardar no float da fatura (caixinha Conta Banco). Confirma?',
+      )
+      await confirm(proposed.id)
+      expect(await parts()).toEqual([4000])
+      const saved = await ctx.app.prisma.savingsBox.findUniqueOrThrow({ where: { id: boxId } })
+      expect(saved.amountCents).toBe(14_000)
+    })
+
+    it('sem caixinha, o resumo não fala de destino e só quita', async () => {
+      await owes(4000)
+      const proposed = await call({ person: 'ana' })
+      expect(proposed.message).toBe(
+        'Registrar R$ 40,00 pagos por Ana, em 1 compra. Não fica nada em aberto. Confirma?',
+      )
+      await confirm(proposed.id)
+      expect(await ctx.app.prisma.settlement.count()).toBe(1)
+      expect(await ctx.app.prisma.savingsPart.count()).toBe(0)
+    })
+
+    it('adiantar a fatura e só quitar são pedidos nos argumentos', async () => {
+      await box('Conta Banco')
+      await owes(4000)
+      const advance = await call({ person: 'ana', destination: 'ADVANCE' })
+      expect(advance.message).toContain('Não fica nada em aberto. Adiantar a fatura. Confirma?')
+      await confirm(advance.id)
+      expect(await ctx.app.prisma.invoiceAdvance.count()).toBe(1)
+
+      await owes(1000)
+      const none = await call({ person: 'ana', destination: 'NONE' })
+      expect(none.message).not.toContain('float')
+    })
+
+    it('um pagamento em duas faturas soma o float de cada uma; desfazer tira os dois', async () => {
+      await box('Conta Banco')
+      const other = await ctx.me.card('Banco Fictício', 3, 12)
+      await owes(4000)
+      await owes(2500, '2020-03-10', { cardId: other })
+
+      const proposed = await call({ person: 'ana' })
+      expect(proposed.message).toContain('em 2 compras')
+      vi.setSystemTime(new Date('2020-03-15T12:00:01Z'))
+      await confirm(proposed.id)
+      expect(await parts()).toEqual([2500, 4000])
+
+      await ctx.me.call('POST', '/api/undo')
+      expect(await parts()).toEqual([0, 0])
+      const [saved] = await ctx.app.prisma.savingsBox.findMany()
+      expect(saved!.amountCents).toBe(10_000)
+    })
+  })
 })

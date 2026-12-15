@@ -1,4 +1,5 @@
 import {
+  createAdvanceInput,
   createSettlementInput,
   payInvoiceInput,
   idParams,
@@ -19,6 +20,7 @@ import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { launchOnRead } from '../recurring/launch.hook.js'
 import { toDateText } from '../write.js'
+import { createAdvance, removeAdvance } from './advances.repository.js'
 import { reallocateExpenses, updateInvoiceDates } from './dates.repository.js'
 import { payInvoice, updateInvoiceFloat } from './float.repository.js'
 import {
@@ -138,6 +140,32 @@ export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
     { schema: { tags, summary: 'Remove uma quitação', params: idParams } },
     async (request, reply) => {
       await removeSettlement(app.prisma, request.user.id, request.params.id)
+      return reply.status(204).send()
+    },
+  )
+
+  app.post(
+    '/invoices/:id/advances',
+    {
+      schema: {
+        tags,
+        summary: 'Adianta a fatura, do float dela ou de outro dinheiro',
+        params: idParams,
+        body: createAdvanceInput,
+        response: { 201: invoiceDetailResponse },
+      },
+    },
+    async (request, reply) => {
+      const { user, params, body } = request
+      return reply.status(201).send(await createAdvance(app.prisma, user.id, params.id, body))
+    },
+  )
+
+  app.delete(
+    '/advances/:id',
+    { schema: { tags, summary: 'Remove um adiantamento', params: idParams } },
+    async (request, reply) => {
+      await removeAdvance(app.prisma, request.user.id, request.params.id)
       return reply.status(204).send()
     },
   )

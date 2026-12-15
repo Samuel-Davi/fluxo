@@ -13,6 +13,7 @@ export type AuditEntry = {
     | 'Invoice'
     | 'SavingsBox'
     | 'SavingsPart'
+    | 'InvoiceAdvance'
     | 'Classification'
   entityId: string
   action: 'create' | 'update' | 'delete' | 'undo'

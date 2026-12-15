@@ -1,5 +1,6 @@
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
+import { revertAdvance, revertDestination } from '../invoices/advances.repository.js'
 import { syncDueDates } from '../invoices/dates.repository.js'
 import { revertSavings } from '../savings/parts.repository.js'
 import { restoreSnapshot, type Snapshot } from '../transactions/snapshot.js'
@@ -15,6 +16,7 @@ type Undoable = {
     | 'Invoice'
     | 'SavingsBox'
     | 'SavingsPart'
+    | 'InvoiceAdvance'
     | 'Classification'
   entityId: string
 }
@@ -75,6 +77,8 @@ async function revert(
     await revertInvoice(tx, entityId, payload as InvoicePayload)
   } else if (entityType === 'SavingsBox' || entityType === 'SavingsPart') {
     await revertSavings(tx, { entityType, entityId, action }, payload)
+  } else if (entityType === 'InvoiceAdvance') {
+    await revertAdvance(tx, userId, { entityId, action }, payload)
   } else if (entityType === 'Classification') {
     // Só entram no lote os gastos sem categoria: desfazer é tirá-la de novo.
     const { ids } = payload as { ids: string[] }
@@ -93,6 +97,8 @@ async function revert(
     if (action === 'create') {
       // Um pagamento repartido pelo assistente registra todas as quitações dele.
       const ids = (payload as { ids?: string[] } | null)?.ids ?? [entityId]
+      // O destino de cada uma (float ou adiantamento) sai antes dela.
+      for (const id of ids) await revertDestination(tx, userId, id)
       await tx.settlement.deleteMany({ where: { id: { in: ids } } })
     } else {
       const before = payload as {
@@ -137,6 +143,7 @@ export function lastUndoable(tx: Tx, userId: string) {
           'Invoice',
           'SavingsBox',
           'SavingsPart',
+          'InvoiceAdvance',
           'Classification',
         ],
       },

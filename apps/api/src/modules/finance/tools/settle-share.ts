@@ -1,10 +1,11 @@
-import { centsField } from '@fluxo/shared'
+import { centsField, settlementDestination, type SettlementDestination } from '@fluxo/shared'
 import { z } from 'zod'
 import type { ToolOption, WriteTool } from '../../../core/agent/registry.js'
 import { matchName } from '../domain/match.js'
 import { spreadPayment, type Payment } from '../domain/settle.js'
 import { listInvoices, settleShareIn } from '../invoices/invoices.repository.js'
 import { currentInvoices } from '../reports/current-invoices.js'
+import { defaultFloatBox } from '../savings/parts.repository.js'
 import { audit, type Tx } from '../write.js'
 
 const NAME = 'settle_share'
@@ -13,10 +14,11 @@ const args = z.object({
   person: z.string().trim().min(1).max(60),
   amountCents: centsField.optional(), // sem valor: tudo o que a pessoa deve
   card: z.string().trim().min(1).max(60).optional(),
+  destination: settlementDestination.optional(), // sem destino: float se há caixinha, senão só quitar
 })
 type Args = z.infer<typeof args>
 
-type Payload = { payments: Payment[] }
+type Payload = { payments: Payment[]; destination: SettlementDestination }
 type Question = { question: string; options: ToolOption[] }
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -104,6 +106,38 @@ async function debtsOf(tx: Tx, userId: string, personId: string, today: string, 
     .filter((debt) => debt.missingCents > 0)
 }
 
+/** Em que caixinha o float de cada fatura vai ficar: a da parte que já existe, senão a padrão. */
+async function floatBoxNames(tx: Tx, userId: string, payments: Payment[], defaultId: string) {
+  const shares = await tx.share.findMany({
+    where: { id: { in: payments.map((payment) => payment.shareId) } },
+    select: {
+      installment: {
+        select: {
+          invoice: {
+            select: {
+              floatPart: {
+                select: { archivedAt: true, box: { select: { name: true, archivedAt: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  const names = new Set<string>()
+  let usesDefault = false
+  for (const { installment } of shares) {
+    const part = installment.invoice?.floatPart
+    if (part && !part.archivedAt && !part.box.archivedAt) names.add(part.box.name)
+    else usesDefault = true
+  }
+  if (usesDefault) {
+    const box = await tx.savingsBox.findFirstOrThrow({ where: { id: defaultId, userId } })
+    names.add(box.name)
+  }
+  return [...names].join(' e ')
+}
+
 export const settleShareTool: WriteTool<Args, Payload> = {
   kind: 'write',
   name: NAME,
@@ -132,22 +166,36 @@ export const settleShareTool: WriteTool<Args, Payload> = {
       }
     }
 
+    const fallback = await defaultFloatBox(tx, userId)
+    const destination = input.destination ?? (fallback ? 'FLOAT' : 'NONE')
+    if (destination === 'FLOAT' && !fallback) {
+      return { question: 'Não há caixinha para guardar o float. Crie uma antes.', options: [] }
+    }
+
     const payments = spreadPayment(debts, amount)
     const count = payments.length === 1 ? '1 compra' : `${payments.length} compras`
     const left =
       owed === amount ? 'Não fica nada em aberto.' : `Ficam faltando ${brl(owed - amount)}.`
+    const goes = {
+      FLOAT: fallback
+        ? ` Guardar no float da fatura (caixinha ${await floatBoxNames(tx, userId, payments, fallback.id)}).`
+        : '',
+      ADVANCE: ' Adiantar a fatura.',
+      NONE: '',
+    }[destination]
     return {
-      payload: { payments },
+      payload: { payments, destination },
       summary:
         `Registrar ${brl(amount)} pagos por ${person.name}${where}, em ${count}. ` +
-        `${left} Confirma?`,
+        `${left}${goes} Confirma?`,
     }
   },
 
-  async execute({ tx, userId }, { payments }) {
+  async execute({ tx, userId }, { payments, destination }) {
     const ids: string[] = []
     for (const { shareId, amountCents } of payments) {
-      const input = { amountCents }
+      // Cada quitação vai para o float (ou adiantamento) da sua própria fatura.
+      const input = { amountCents, destination }
       // Se uma parte mudou desde a proposta, o erro desfaz a transação inteira.
       const settlement = await settleShareIn(tx, userId, shareId, input, { record: false })
       ids.push(settlement.id)

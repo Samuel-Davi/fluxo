@@ -6,6 +6,7 @@ import { floatOf } from '../domain/float.js'
 import { summarize } from '../domain/summary.js'
 import { notFound, today } from '../refs.js'
 import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.js'
+import { applyDestination, revertDestination } from './advances.repository.js'
 import { invoicesOfCard, type CardDays } from './allocate.js'
 
 const live = { transaction: { deletedAt: null } } satisfies Prisma.InstallmentWhereInput
@@ -13,7 +14,10 @@ const live = { transaction: { deletedAt: null } } satisfies Prisma.InstallmentWh
 const include = {
   card: { select: { name: true } },
   floatPart: { include: { box: { include: { account: { select: { name: true } } } } } },
-  advances: { select: { amountCents: true } },
+  advances: {
+    select: { id: true, amountCents: true, paidOn: true, settlementId: true, fromPartId: true },
+    orderBy: [{ paidOn: 'asc' }, { createdAt: 'asc' }],
+  },
   installments: {
     where: live,
     orderBy: [
@@ -127,6 +131,13 @@ function toInvoice(row: InvoiceRow, personId?: string) {
     paidCents,
     missingCents,
     people,
+    advances: row.advances.map((a) => ({
+      id: a.id,
+      amountCents: a.amountCents,
+      paidOn: toDateText(a.paidOn),
+      fromFloat: a.fromPartId !== null,
+      settlementId: a.settlementId,
+    })),
     items: filtered,
     ...floatFieldsOf(row, all.totalCents, {
       advancedCents: paidOf(row.advances),
@@ -316,6 +327,14 @@ export async function settleShareIn(
       note: input.note || null,
     },
   })
+  // Quitação de parte que não é minha pode guardar o dinheiro no float ou adiantar a fatura.
+  const destination = await applyDestination(
+    tx,
+    userId,
+    settlement,
+    input.destination ?? 'NONE',
+    input.boxId,
+  )
   if (record) {
     await audit(tx, userId, {
       entityType: 'Settlement',
@@ -323,7 +342,7 @@ export async function settleShareIn(
       action: 'create',
     })
   }
-  return { ...settlement, remainingCents: totals!.missingCents - input.amountCents }
+  return { ...settlement, destination, remainingCents: totals!.missingCents - input.amountCents }
 }
 
 /** A parte volta a ficar em aberto. Uma fatura já paga continua paga. */
@@ -333,6 +352,7 @@ export function removeSettlement(prisma: PrismaClient, userId: string, id: strin
       where: { id, share: { installment: { transaction: { userId, deletedAt: null } } } },
     })
     if (!settlement) throw notFound('Quitação não encontrada.')
+    await revertDestination(tx, userId, id)
     await tx.settlement.delete({ where: { id } })
     const { shareId, amountCents, paidOn, note } = settlement
     await audit(tx, userId, {
