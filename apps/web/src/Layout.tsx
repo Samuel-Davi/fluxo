@@ -12,6 +12,7 @@ const TABS: { to: string; label: string; title: string; icon: IconName }[] = [
   { to: '/gasto', label: 'Novo gasto', title: 'Novo gasto', icon: 'plus' },
   { to: '/gastos', label: 'Gastos', title: 'Gastos', icon: 'list' },
   { to: '/entradas', label: 'Entradas', title: 'Entradas', icon: 'income' },
+  { to: '/cofrinhos', label: 'Cofrinhos', title: 'Cofrinhos', icon: 'piggy' },
 ]
 
 // Telas fora da navegação de baixo.

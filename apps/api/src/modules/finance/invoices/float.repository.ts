@@ -49,7 +49,8 @@ export function updateInvoiceSavings(
           ...data,
           userId,
           invoiceId,
-          name: `Float ${invoice.cardName} · vence ${day}/${month}`,
+          // O nome do cartão é cortado para o todo caber nos 40 caracteres do `nameField`.
+          name: `Float ${invoice.cardName.slice(0, 20).trimEnd()} · vence ${day}/${month}`,
         },
       })
       await audit(tx, userId, { entityType: 'SavingsBox', entityId: box.id, action: 'create' })

@@ -19,7 +19,11 @@ const invoice = {
   paidOn: null as string | null,
   yieldCents: null as number | null,
 }
-const routes = (extra: object = {}) => {
+const accounts = [
+  { id: 'a1', name: 'PicPay', kind: 'SAVINGS' },
+  { id: 'a2', name: 'BB', kind: 'CHECKING' },
+]
+const routes = (extra: object = {}, savingsBox: object | null = null) => {
   const current = { ...invoice, ...extra }
   return {
     'GET /api/invoices': { status: 200, body: [current] },
@@ -29,7 +33,7 @@ const routes = (extra: object = {}) => {
         ...current,
         people: [],
         items: [],
-        savingsBox: null,
+        savingsBox,
       },
     },
   }
@@ -39,22 +43,62 @@ const panel = () => screen.findByRole('region', { name: 'Cofrinho' })
 afterEach(() => vi.unstubAllGlobals())
 
 describe('cofrinho da fatura', () => {
-  it('mostra o guardado e o que falta, e guarda o restante por padrão', async () => {
+  it('atualiza o cofrinho com conta e valor, e o valor padrão é o que falta guardar', async () => {
     const user = userEvent.setup()
     const { writes } = openApp('/faturas', {
       ...routes(),
-      'POST /api/invoices/f1/deposits': { status: 201, body: {} },
+      'GET /api/accounts': { status: 200, body: accounts },
+      'PUT /api/invoices/f1/savings': { status: 200, body: {} },
     })
     const float = await panel()
     expect(float.textContent).toContain('800,00')
     expect(float.textContent).toContain('400,00')
-    await user.click(within(float).getByRole('button', { name: 'Guardar' }))
+    await user.click(await within(float).findByRole('button', { name: 'Atualizar cofrinho' }))
     expect(within(float).getByLabelText<HTMLInputElement>('Valor (R$)').value).toBe('400,00')
+    await user.selectOptions(within(float).getByLabelText('Conta'), 'a2')
     await user.click(within(float).getByRole('button', { name: 'Confirmar' }))
 
-    expect(await screen.findByText('Valor guardado.')).toBeDefined()
-    expect(writes[0]).toMatchObject({ method: 'POST', path: '/api/invoices/f1/deposits' })
-    expect(writes[0]!.body).toMatchObject({ amountCents: 40_000 })
+    expect(await screen.findByText('Cofrinho atualizado.')).toBeDefined()
+    expect(writes[0]).toMatchObject({ method: 'PUT', path: '/api/invoices/f1/savings' })
+    expect(writes[0]!.body).toMatchObject({ accountId: 'a2', amountCents: 40_000 })
+  })
+
+  it('mostra a conta e o saldo do cofrinho ligado, e abre com eles', async () => {
+    const user = userEvent.setup()
+    openApp('/faturas', {
+      ...routes(
+        {},
+        {
+          id: 'x1',
+          accountId: 'a1',
+          accountName: 'PicPay',
+          amountCents: 25_000,
+          updatedOn: '2999-01-02',
+        },
+      ),
+      'GET /api/accounts': { status: 200, body: accounts },
+    })
+    const float = await panel()
+    expect(float.textContent).toContain('PicPay')
+    expect(float.textContent).toContain('250,00')
+    await user.click(await within(float).findByRole('button', { name: 'Atualizar cofrinho' }))
+    expect(within(float).getByLabelText<HTMLInputElement>('Valor (R$)').value).toBe('250,00')
+    expect(within(float).getByLabelText<HTMLSelectElement>('Conta').value).toBe('a1')
+  })
+
+  it('sem contas, mostra o link para cadastrar', async () => {
+    openApp('/faturas', { ...routes(), 'GET /api/accounts': { status: 200, body: [] } })
+    const float = await panel()
+    expect(await within(float).findByRole('link', { name: 'Cadastre uma conta' })).toBeDefined()
+    expect(within(float).queryByRole('button', { name: 'Atualizar cofrinho' })).toBeNull()
+  })
+
+  it('sem lista de depósitos', async () => {
+    openApp('/faturas', { ...routes(), 'GET /api/accounts': { status: 200, body: accounts } })
+    const float = await panel()
+    await within(float).findByRole('button', { name: 'Atualizar cofrinho' })
+    expect(float.querySelector('.deposits')).toBeNull()
+    expect(within(float).queryByRole('button', { name: 'Guardar' })).toBeNull()
   })
 
   it('paga a fatura anotando o rendimento', async () => {
@@ -103,7 +147,7 @@ describe('cofrinho da fatura', () => {
     const float = await panel()
     expect(float.textContent).toContain('Paga em 08/01/2027')
     expect(float.textContent).toContain('6,40')
-    expect(within(float).queryByRole('button', { name: 'Guardar' })).toBeNull()
+    expect(within(float).queryByRole('button', { name: 'Atualizar cofrinho' })).toBeNull()
     expect(within(float).queryByRole('button', { name: 'Paguei a fatura' })).toBeNull()
   })
 

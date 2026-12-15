@@ -102,6 +102,26 @@ describe('float: cofrinho e pagamento da fatura', () => {
     })
   })
 
+  it('cartão de nome longo: o nome do cofrinho cabe e a edição com o mesmo nome passa', async () => {
+    const longCard = await ctx.me.card('Cartão Fictício de Nome Bem Comprido', 3, 10)
+    await ctx.me.expense({ cardId: longCard, totalCents: 5000 })
+    const invoices = (await ctx.me.call<(Invoice & { cardName: string })[]>('GET', '/api/invoices'))
+      .body
+    const invoice = invoices.find((item) => item.cardName.startsWith('Cartão Fictício de'))!
+    const account = (
+      await ctx.me.call<{ id: string }>('POST', '/api/accounts', { name: 'Conta Roxa' })
+    ).body.id
+    await save(invoice.id, account, 1000)
+    const [box] = (await savings()).boxes
+    expect(box!.name.length).toBeLessThanOrEqual(40)
+    const edited = await ctx.me.call('PUT', `/api/savings/${box!.id}`, {
+      name: box!.name,
+      accountId: account,
+      amountCents: 1500,
+    })
+    expect(edited.status).toBe(200)
+  })
+
   it('segundo PUT troca o saldo do mesmo cofrinho', async () => {
     const { id, account } = await setup()
     const first = (await save(id, account, 2500)).body.savingsBox!
