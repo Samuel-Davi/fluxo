@@ -23,7 +23,10 @@ _Todos os dados das capturas são fictícios._
 - **Parcelamento** sem perder centavo: o resto da divisão vai para a 1ª parcela e cada parcela cai na fatura seguinte.
 - **Divisão** de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim".
 - **Gastos constantes**: lançados a cada mês no dia certo, com edição dos próximos (inclusive a data) e encerramento.
-- **Cofrinhos**: cada um com conta, saldo, data e observação, e total geral e por conta. O da fatura é ligado a ela: mostra quanto falta guardar e anota o rendimento no pagamento.
+- **Caixinhas com partes**: cada caixinha tem conta, saldo, data e observação, dividida em partes, e o total geral e por conta. A parte da fatura (o float) mostra quanto falta guardar e anota o rendimento no pagamento.
+- **Destino da quitação**: ao quitar uma pessoa, o dinheiro pode ser guardado no float da caixinha, adiantado na fatura ou só quitado.
+- **Adiantamento da fatura**, do float ou de outro dinheiro, que reduz o que falta guardar e pagar ao banco.
+- **Aviso de vencimento** no Início: faltando até 3 dias, ou vencida e não paga, diz quanto tirar da caixinha e quanto pagar.
 - **Busca de gastos** por texto, cartão e período, sem ligar para acento.
 - **Ordem dos cartões** no Início escolhida por você, igual em todos os aparelhos.
 - **Análise**: quem te deve no total e por cartão, com o que cada pessoa gasta, os maiores gastos e a mudança mês a mês, com filtros por cartão, pessoa e categoria.
