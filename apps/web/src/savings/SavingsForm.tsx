@@ -25,17 +25,21 @@ export function SavingsForm({ accounts, box, onSaved, onCancel }: Props) {
     const data = new FormData(event.currentTarget)
     const note = (data.get('note') as string).trim()
     void run(async () => {
+      const balance = {
+        amountCents: requireBalance(data.get('amount')),
+        updatedOn: data.get('date'),
+      }
       const body = {
         name: data.get('name'),
         accountId: data.get('accountId'),
-        amountCents: requireBalance(data.get('amount')),
-        updatedOn: data.get('date'),
         ...(note && { note }),
       }
-      await api.fetch(
-        box ? `/api/savings/${box.id}` : '/api/savings',
-        send(box ? 'PUT' : 'POST', body),
-      )
+      if (box) {
+        await api.fetch(`/api/savings/${box.id}`, send('PUT', body))
+        await api.fetch(`/api/savings/${box.id}/balance`, send('PUT', balance))
+      } else {
+        await api.fetch('/api/savings', send('POST', { ...body, ...balance }))
+      }
       onSaved()
     })
   }

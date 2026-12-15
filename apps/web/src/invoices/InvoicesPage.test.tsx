@@ -35,7 +35,7 @@ const detail = (id: string) => ({
   status: 200,
   body: {
     ...invoice(id, '2020-01-10'),
-    savingsBox: null,
+    floatPart: null,
     people: [
       { personId: 'p2', personName: 'Ana', totalCents: 1500, paidCents: 500, missingCents: 1000 },
     ],

@@ -3,7 +3,7 @@ import {
   payInvoiceInput,
   idParams,
   installmentResponse,
-  invoiceSavingsInput,
+  invoiceFloatInput,
   invoiceDetailQuery,
   invoiceDetailResponse,
   invoiceResponse,
@@ -20,7 +20,7 @@ import { z } from 'zod'
 import { launchOnRead } from '../recurring/launch.hook.js'
 import { toDateText } from '../write.js'
 import { reallocateExpenses, updateInvoiceDates } from './dates.repository.js'
-import { payInvoice, updateInvoiceSavings } from './float.repository.js'
+import { payInvoice, updateInvoiceFloat } from './float.repository.js'
 import {
   getInvoice,
   listInvoices,
@@ -143,19 +143,19 @@ export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
   )
 
   app.put(
-    '/invoices/:id/savings',
+    '/invoices/:id/float',
     {
       schema: {
         tags,
-        summary: 'Atualiza o cofrinho da fatura (cria se não houver)',
+        summary: 'Atualiza a parte de float da fatura (cria se não houver)',
         params: idParams,
-        body: invoiceSavingsInput,
+        body: invoiceFloatInput,
         response: { 200: invoiceDetailResponse },
       },
     },
     (request) => {
       const { user, params, body } = request
-      return updateInvoiceSavings(app.prisma, user.id, params.id, body)
+      return updateInvoiceFloat(app.prisma, user.id, params.id, body)
     },
   )
 

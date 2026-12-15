@@ -1,8 +1,9 @@
-import type { InvoiceSavingsInput, PayInvoiceInput } from '@fluxo/shared'
+import type { InvoiceFloatInput, PayInvoiceInput } from '@fluxo/shared'
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
-import { ownedAccount, today } from '../refs.js'
-import { boxSnapshot } from '../savings/savings.repository.js'
+import { today } from '../refs.js'
+import { floatPartName, shiftBoxBalance } from '../savings/parts.repository.js'
+import { activeBox, boxSnapshot, partSnapshot } from '../savings/savings.repository.js'
 import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.js'
 import { getInvoice } from './invoices.repository.js'
 
@@ -15,58 +16,68 @@ async function openInvoice(tx: Tx, userId: string, id: string) {
 }
 
 /**
- * Atualiza a parte de float da fatura: troca o valor da parte, soma a diferença no saldo da
- * caixinha e troca a conta e a data dela. Se não existe, nasce uma caixinha com uma parte, as duas
- * com o nome "Float <cartão> · vence <dd/mm>"; se foi arquivada à mão, volta do arquivo.
- * (Ponte até a Tarefa 2, que troca esta rota por `PUT /api/invoices/:id/float`.)
+ * Atualiza a parte de float da fatura numa caixinha: troca o valor da parte e ajusta o saldo da
+ * caixinha pela diferença (é dinheiro entrando ou saindo dela). Sem parte, ela nasce com o nome
+ * "Float <cartão> · vence <dd/mm>"; arquivada à mão, volta do arquivo; em outra caixinha, a parte
+ * se muda para lá e o saldo de uma cai enquanto o da outra sobe.
  */
-export function updateInvoiceSavings(
+export function updateInvoiceFloat(
   prisma: PrismaClient,
   userId: string,
   invoiceId: string,
-  input: InvoiceSavingsInput,
+  input: InvoiceFloatInput,
 ) {
   return inUserTransaction(prisma, userId, async (tx) => {
     const invoice = await openInvoice(tx, userId, invoiceId)
-    await ownedAccount(tx, userId, input.accountId)
-    const data = {
-      accountId: input.accountId,
-      updatedOn: toDate(input.updatedOn ?? (await today(tx, userId))),
-      archivedAt: null,
-    }
+    const target = await activeBox(tx, userId, input.boxId)
+    const day = await today(tx, userId)
     const existing = await tx.savingsPart.findUnique({
       where: { invoiceId },
       include: { box: true },
     })
-    if (existing) {
-      const { box } = existing
-      const amountCents = Math.max(box.amountCents + input.amountCents - existing.amountCents, 0)
-      await tx.savingsBox.update({ where: { id: box.id }, data: { ...data, amountCents } })
-      await tx.savingsPart.update({
-        where: { id: existing.id },
-        data: { amountCents: input.amountCents, archivedAt: null },
-      })
-      await audit(tx, userId, {
-        entityType: 'SavingsBox',
-        entityId: box.id,
-        action: 'update',
-        payload: boxSnapshot(box),
-      })
-    } else {
-      const [, month, day] = invoice.dueDate.split('-')
-      // O nome do cartão é cortado para o todo caber nos 40 caracteres do `nameField`.
-      const name = `Float ${invoice.cardName.slice(0, 20).trimEnd()} · vence ${day}/${month}`
-      const box = await tx.savingsBox.create({
+    if (!existing) {
+      const part = await tx.savingsPart.create({
         data: {
-          ...data,
           userId,
-          name,
+          boxId: target.id,
+          name: floatPartName(invoice.cardName, invoice.dueDate),
           amountCents: input.amountCents,
-          parts: { create: { userId, name, amountCents: input.amountCents, invoiceId } },
+          invoiceId,
         },
       })
-      await audit(tx, userId, { entityType: 'SavingsBox', entityId: box.id, action: 'create' })
+      await shiftBoxBalance(tx, target, input.amountCents, day)
+      await audit(tx, userId, {
+        entityType: 'SavingsPart',
+        entityId: part.id,
+        action: 'create',
+        payload: { boxes: [boxSnapshot(target)] },
+      })
+      return getInvoice(tx as PrismaClient, userId, invoiceId)
     }
+
+    // O que a parte valia no saldo: arquivada (ela ou a caixinha), já não valia nada.
+    const counted = existing.archivedAt || existing.box.archivedAt ? 0 : existing.amountCents
+    const sameBox = existing.boxId === target.id
+    const boxes = [boxSnapshot(target)]
+    if (sameBox) {
+      await shiftBoxBalance(tx, target, input.amountCents - counted, day)
+    } else {
+      if (counted > 0) {
+        await shiftBoxBalance(tx, existing.box, -counted, day)
+        boxes.push(boxSnapshot(existing.box))
+      }
+      await shiftBoxBalance(tx, target, input.amountCents, day)
+    }
+    await tx.savingsPart.update({
+      where: { id: existing.id },
+      data: { boxId: target.id, amountCents: input.amountCents, archivedAt: null },
+    })
+    await audit(tx, userId, {
+      entityType: 'SavingsPart',
+      entityId: existing.id,
+      action: 'update',
+      payload: { boxes, parts: [partSnapshot(existing)] },
+    })
     return getInvoice(tx as PrismaClient, userId, invoiceId)
   })
 }

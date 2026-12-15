@@ -100,12 +100,15 @@ export function SavingsPage() {
               {box.accountName ?? 'sem conta'} · atualizado {formatDate(box.updatedOn)}
               {box.note && ` · ${box.note}`}
             </small>
-            {box.invoice && (
-              <small>
-                {box.invoice.surplusCents > 0
-                  ? `fatura · sobra ${money(box.invoice.surplusCents)}`
-                  : `fatura · falta guardar ${money(box.invoice.toSaveCents)}`}
-              </small>
+            {box.parts.map(
+              ({ id, invoice }) =>
+                invoice && (
+                  <small key={id}>
+                    {invoice.surplusCents > 0
+                      ? `fatura · sobra ${money(invoice.surplusCents)}`
+                      : `fatura · falta guardar ${money(invoice.toSaveCents)}`}
+                  </small>
+                ),
             )}
             <div className="wide actions">
               {hasAccounts && (

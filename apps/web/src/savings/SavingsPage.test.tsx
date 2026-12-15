@@ -22,7 +22,8 @@ const savings = {
       amountCents: 300_000,
       updatedOn: '2026-12-04',
       note: 'usei 200 no mercado',
-      invoice: null,
+      unseparatedCents: 0,
+      parts: [],
     },
     {
       id: 'b2',
@@ -32,13 +33,22 @@ const savings = {
       amountCents: 17_000,
       updatedOn: '2026-12-10',
       note: null,
-      invoice: {
-        id: 'f1',
-        cardName: 'BB',
-        dueDate: '2027-01-10',
-        toSaveCents: 33_000,
-        surplusCents: 0,
-      },
+      unseparatedCents: 0,
+      parts: [
+        {
+          id: 'p2',
+          name: 'Float BB · vence 10/01',
+          amountCents: 17_000,
+          note: null,
+          invoice: {
+            id: 'f1',
+            cardName: 'BB',
+            dueDate: '2027-01-10',
+            toSaveCents: 33_000,
+            surplusCents: 0,
+          },
+        },
+      ],
     },
     {
       id: 'b3',
@@ -48,7 +58,8 @@ const savings = {
       amountCents: 5000,
       updatedOn: '2026-11-01',
       note: null,
-      invoice: null,
+      unseparatedCents: 0,
+      parts: [],
     },
   ],
 }
@@ -108,9 +119,10 @@ describe('tela de cofrinhos', () => {
 
   it('cofrinho de fatura com sobra mostra a sobra', async () => {
     const [first, second, third] = savings.boxes
+    const [part] = second!.parts
     const surplus = {
       ...second!,
-      invoice: { ...second!.invoice!, toSaveCents: 0, surplusCents: 1500 },
+      parts: [{ ...part!, invoice: { ...part!.invoice, toSaveCents: 0, surplusCents: 1500 } }],
     }
     openApp(
       '/cofrinhos',
@@ -168,7 +180,10 @@ describe('tela de cofrinhos', () => {
     const user = userEvent.setup()
     const { writes } = openApp(
       '/cofrinhos',
-      routes({ 'PUT /api/savings/b1': { status: 200, body: {} } }),
+      routes({
+        'PUT /api/savings/b1': { status: 200, body: {} },
+        'PUT /api/savings/b1/balance': { status: 200, body: {} },
+      }),
     )
     await user.click(await screen.findByRole('button', { name: 'Editar Emergência' }))
     const form = screen.getByRole('form', { name: 'Editar cofrinho' })
@@ -180,14 +195,11 @@ describe('tela de cofrinhos', () => {
     await user.type(value, '2800')
     await user.click(within(form).getByRole('button', { name: 'Salvar' }))
 
-    await waitFor(() => expect(writes).toHaveLength(1))
+    await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[0]).toMatchObject({ method: 'PUT', path: '/api/savings/b1' })
-    expect(writes[0]!.body).toMatchObject({
-      name: 'Emergência',
-      accountId: 'a1',
-      amountCents: 280_000,
-      updatedOn: '2026-12-04',
-    })
+    expect(writes[0]!.body).toMatchObject({ name: 'Emergência', accountId: 'a1' })
+    expect(writes[1]).toMatchObject({ method: 'PUT', path: '/api/savings/b1/balance' })
+    expect(writes[1]!.body).toMatchObject({ amountCents: 280_000, updatedOn: '2026-12-04' })
   })
 
   it('arquivar pede confirmação e oferece desfazer', async () => {

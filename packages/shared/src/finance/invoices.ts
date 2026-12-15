@@ -7,6 +7,7 @@ export const invoiceDetailQuery = z.object({ personId: z.uuid().optional() })
 // O cofrinho da fatura. `paidOn` preenchido = já paguei o banco.
 export const floatFields = {
   savedCents: z.number().int(),
+  advancedCents: z.number().int(),
   toSaveCents: z.number().int(),
   surplusCents: z.number().int(),
   paidOn: z.iso.date().nullable(),
@@ -30,14 +31,14 @@ export const payInvoiceInput = z.object({
 export type PayInvoiceInput = z.infer<typeof payInvoiceInput>
 
 export const invoiceDetailResponse = invoiceResponse.extend({
-  // O cofrinho ligado, se ativo. Arquivado, a fatura volta a mostrar só as quitações.
-  savingsBox: z
+  // A parte de float, se ativa. Arquivada, a fatura volta a mostrar só os adiantamentos.
+  floatPart: z
     .object({
       id: z.string(),
-      accountId: z.string().nullable(),
+      boxId: z.string(),
+      boxName: z.string(),
       accountName: z.string().nullable(),
       amountCents: z.number().int(),
-      updatedOn: z.iso.date(),
     })
     .nullable(),
   people: z.array(totalsResponse.extend({ personId: z.string(), personName: z.string() })),

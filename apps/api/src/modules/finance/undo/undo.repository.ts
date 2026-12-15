@@ -1,7 +1,7 @@
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
 import { syncDueDates } from '../invoices/dates.repository.js'
-import { revertSavingsBox, type BoxSnapshot } from '../savings/savings.repository.js'
+import { revertSavings } from '../savings/parts.repository.js'
 import { restoreSnapshot, type Snapshot } from '../transactions/snapshot.js'
 import { audit, inUserTransaction, toDate, type AuditEntry, type Tx } from '../write.js'
 
@@ -14,6 +14,7 @@ type Undoable = {
     | 'RecurringRule'
     | 'Invoice'
     | 'SavingsBox'
+    | 'SavingsPart'
     | 'Classification'
   entityId: string
 }
@@ -72,8 +73,8 @@ async function revert(
   // Quitação nasce e é removida; parcela só é ajustada; gasto e entrada também são alterados.
   if (entityType === 'Invoice') {
     await revertInvoice(tx, entityId, payload as InvoicePayload)
-  } else if (entityType === 'SavingsBox') {
-    await revertSavingsBox(tx, entityId, action, payload as BoxSnapshot)
+  } else if (entityType === 'SavingsBox' || entityType === 'SavingsPart') {
+    await revertSavings(tx, { entityType, entityId, action }, payload)
   } else if (entityType === 'Classification') {
     // Só entram no lote os gastos sem categoria: desfazer é tirá-la de novo.
     const { ids } = payload as { ids: string[] }
@@ -135,6 +136,7 @@ export function lastUndoable(tx: Tx, userId: string) {
           'RecurringRule',
           'Invoice',
           'SavingsBox',
+          'SavingsPart',
           'Classification',
         ],
       },

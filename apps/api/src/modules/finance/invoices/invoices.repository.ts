@@ -61,6 +61,7 @@ function floatFieldsOf(
 ) {
   return {
     ...floatOf({ totalCents, ...saved, paid: invoice.paidAt !== null }),
+    advancedCents: saved.advancedCents,
     paidOn: invoice.paidAt && toDateText(invoice.paidAt),
     yieldCents: invoice.yieldCents,
   }
@@ -131,13 +132,12 @@ function toInvoice(row: InvoiceRow, personId?: string) {
       advancedCents: paidOf(row.advances),
       partCents: part?.amountCents ?? 0,
     }),
-    // Tarefa 2 troca por `floatPart`; até lá, a caixinha da parte com o valor da parte.
-    savingsBox: part && {
-      id: part.box.id,
-      accountId: part.box.accountId,
+    floatPart: part && {
+      id: part.id,
+      boxId: part.box.id,
+      boxName: part.box.name,
       accountName: part.box.account?.name ?? null,
       amountCents: part.amountCents,
-      updatedOn: toDateText(part.box.updatedOn),
     },
   }
 }

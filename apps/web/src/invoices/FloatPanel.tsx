@@ -4,45 +4,40 @@ import { useAuth } from '../auth/AuthContext.js'
 import { send } from '../lib/api.js'
 import { formatDate, todayLocal } from '../lib/date.js'
 import { centsToInput, requireBalance, requireCents } from '../lib/money.js'
-import type { Account, InvoiceDetail } from '../lib/types.js'
+import type { InvoiceDetail, Savings } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
 import { useSubmit } from '../lib/useSubmit.js'
 import { useMoney } from '../ui/hideValues.js'
 
 type Props = { invoice: InvoiceDetail; onChanged: (text: string) => void }
 
-// Quanto da fatura já está guardado: quitações mais o saldo do cofrinho ligado. As somas vêm da API.
+// Quanto da fatura já está guardado: a parte de float mais os adiantamentos. As somas vêm da API.
 export function FloatPanel({ invoice, onChanged }: Props) {
   const money = useMoney()
   const { api } = useAuth()
-  const accounts = useFetch<Account[]>('/api/accounts')
+  const savings = useFetch<Savings>('/api/savings')
   const { sending, error, run } = useSubmit()
   const [open, setOpen] = useState<'save' | 'pay' | null>(null)
-  // Cofrinho numa conta arquivada (fora da lista): a escolha fica em branco, não na primeira conta.
-  const boxAccountId = invoice.savingsBox?.accountId
-  const accountDefault = !invoice.savingsBox
-    ? accounts.data?.[0]?.id
-    : accounts.data?.some((a) => a.id === boxAccountId)
-      ? boxAccountId!
+  const boxes = savings.data?.boxes
+  const floatBoxId = invoice.floatPart?.boxId
+  const boxDefault = !floatBoxId
+    ? boxes?.[0]?.id
+    : boxes?.some((b) => b.id === floatBoxId)
+      ? floatBoxId
       : ''
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    const date = data.get('date') as string
     void run(async () => {
       if (open === 'save') {
-        const body = {
-          accountId: data.get('accountId'),
-          amountCents: requireBalance(data.get('amount')),
-          updatedOn: date,
-        }
-        await api.fetch(`/api/invoices/${invoice.id}/savings`, send('PUT', body))
+        const body = { boxId: data.get('boxId'), amountCents: requireBalance(data.get('amount')) }
+        await api.fetch(`/api/invoices/${invoice.id}/float`, send('PUT', body))
       } else {
         const typed = (data.get('yield') as string).trim()
         // Sem rendimento (ou zero) o campo não vai.
         const yieldCents = /^0*([.,]0{1,2})?$/.test(typed) ? undefined : requireCents(typed)
-        const body = { paidOn: date, ...(yieldCents !== undefined && { yieldCents }) }
+        const body = { paidOn: data.get('date'), ...(yieldCents !== undefined && { yieldCents }) }
         await api.fetch(`/api/invoices/${invoice.id}/pay`, send('POST', body))
       }
       setOpen(null)
@@ -65,21 +60,21 @@ export function FloatPanel({ invoice, onChanged }: Props) {
               ? ` · sobra ${money(invoice.surplusCents)}`
               : ` · falta guardar ${money(invoice.toSaveCents)}`}
           </p>
-          {invoice.savingsBox && (
+          {invoice.floatPart && (
             <p className="muted">
-              Cofrinho em {invoice.savingsBox.accountName ?? 'sem conta'}:{' '}
-              {money(invoice.savingsBox.amountCents)} · atualizado{' '}
-              {formatDate(invoice.savingsBox.updatedOn)}
+              Float na caixinha {invoice.floatPart.boxName} (
+              {invoice.floatPart.accountName ?? 'sem conta'}):{' '}
+              {money(invoice.floatPart.amountCents)}
             </p>
           )}
-          {accounts.data?.length === 0 && (
+          {boxes?.length === 0 && (
             <p className="muted">
-              <Link to="/cadastros">Cadastre uma conta</Link> para guardar o valor da fatura.
+              <Link to="/cofrinhos">Crie uma caixinha</Link> para guardar o valor da fatura.
             </p>
           )}
           {open === null ? (
             <div className="actions">
-              {accounts.data && accounts.data.length > 0 && (
+              {boxes && boxes.length > 0 && (
                 <button type="button" onClick={() => setOpen('save')}>
                   Atualizar cofrinho
                 </button>
@@ -93,16 +88,16 @@ export function FloatPanel({ invoice, onChanged }: Props) {
               {open === 'save' ? (
                 <>
                   <label>
-                    Conta
-                    <select name="accountId" defaultValue={accountDefault} required>
-                      {accountDefault === '' && (
+                    Caixinha
+                    <select name="boxId" defaultValue={boxDefault ?? ''} required>
+                      {boxDefault === '' && (
                         <option value="" disabled>
-                          Escolha a conta
+                          Escolha a caixinha
                         </option>
                       )}
-                      {accounts.data?.map((account) => (
-                        <option key={account.id} value={account.id}>
-                          {account.name}
+                      {boxes?.map((box) => (
+                        <option key={box.id} value={box.id}>
+                          {box.name}
                         </option>
                       ))}
                     </select>
@@ -114,7 +109,7 @@ export function FloatPanel({ invoice, onChanged }: Props) {
                       inputMode="decimal"
                       autoComplete="off"
                       defaultValue={centsToInput(
-                        invoice.savingsBox?.amountCents ?? invoice.toSaveCents,
+                        invoice.floatPart?.amountCents ?? invoice.toSaveCents,
                       )}
                       required
                     />
@@ -126,12 +121,14 @@ export function FloatPanel({ invoice, onChanged }: Props) {
                   <input name="yield" inputMode="decimal" autoComplete="off" placeholder="0,00" />
                 </label>
               )}
-              <label>
-                Data
-                <input name="date" type="date" defaultValue={todayLocal()} required />
-              </label>
               {open === 'pay' && (
-                <p className="muted">Sua parte em aberto é quitada. O que te devem continua.</p>
+                <>
+                  <label>
+                    Data
+                    <input name="date" type="date" defaultValue={todayLocal()} required />
+                  </label>
+                  <p className="muted">Sua parte em aberto é quitada. O que te devem continua.</p>
+                </>
               )}
               {error && <p role="alert">{error}</p>}
               <button type="submit" disabled={sending}>

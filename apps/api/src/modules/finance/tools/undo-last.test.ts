@@ -67,7 +67,7 @@ describe('undo_last', () => {
     expect((await propose()).message).toBe('Desfazer a quitação de R$ 10,98 de Ana. Confirma?')
   })
 
-  it('descreve um cofrinho', async () => {
+  it('descreve um cofrinho e uma parte', async () => {
     tick()
     const account = await ctx.me.call<{ id: string }>('POST', '/api/accounts', {
       name: 'Conta Teste',
@@ -84,9 +84,19 @@ describe('undo_last', () => {
     await ctx.me.call('PUT', `/api/savings/${box.body.id}`, {
       name: 'Reserva',
       accountId: account.body.id,
-      amountCents: 7000,
     })
     expect((await propose()).message).toBe('Desfazer a mudança do cofrinho "Reserva". Confirma?')
+
+    tick()
+    const part = await ctx.me.call<{ id: string }>('POST', `/api/savings/${box.body.id}/parts`, {
+      name: 'Dízimo',
+      amountCents: 1000,
+    })
+    expect((await propose()).message).toBe('Desfazer a criação da parte "Dízimo". Confirma?')
+
+    tick()
+    await ctx.me.call('PUT', `/api/parts/${part.body.id}`, { name: 'Dízimo', amountCents: 2000 })
+    expect((await propose()).message).toBe('Desfazer a mudança da parte "Dízimo". Confirma?')
   })
 
   it('não desfaz outra coisa se algo mudou entre o pedido e a confirmação', async () => {
