@@ -1642,3 +1642,32 @@ legend {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+.savings .parts {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.savings .part {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.35rem 0 0.35rem 0.75rem;
+  border-left: 2px solid var(--line, currentcolor);
+}
+
+.savings .part-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.savings .part .wide {
+  flex-basis: 100%;
+}
+
+.savings .alert {
+  color: var(--danger);
+  font-weight: 700;
+}
