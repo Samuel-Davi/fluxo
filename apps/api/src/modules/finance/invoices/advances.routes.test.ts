@@ -101,6 +101,15 @@ describe('adiantamentos e destino da quitação', () => {
     expect([reply.status, reply.code]).toEqual([409, 'ALREADY_PAID'])
   })
 
+  it('fatura paga não deixa remover adiantamento: 409 ALREADY_PAID e nada muda', async () => {
+    const { id } = await setup()
+    const added = await advance(id, { amountCents: 1000, from: 'OTHER' })
+    await ctx.me.call('POST', `/api/invoices/${id}/pay`, {})
+    const reply = await ctx.me.call('DELETE', `/api/advances/${added.body.advances[0]!.id}`)
+    expect([reply.status, reply.code]).toEqual([409, 'ALREADY_PAID'])
+    expect((await detail(id)).advancedCents).toBe(1000)
+  })
+
   it('remover o adiantamento do float devolve a parte e o saldo', async () => {
     const { id, box } = await setup()
     await float(id, box.id, 5000)

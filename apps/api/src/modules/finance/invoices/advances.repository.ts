@@ -263,8 +263,12 @@ export function createAdvance(
 /** Tira o adiantamento e devolve o dinheiro à parte e à caixinha de onde saiu. */
 export function removeAdvance(prisma: PrismaClient, userId: string, id: string) {
   return inUserTransaction(prisma, userId, async (tx) => {
-    const advance = await tx.invoiceAdvance.findFirst({ where: { id, userId } })
+    const advance = await tx.invoiceAdvance.findFirst({
+      where: { id, userId },
+      include: { invoice: { select: { paidAt: true } } },
+    })
     if (!advance) throw notFound('Adiantamento não encontrado.')
+    if (advance.invoice.paidAt) throw new AppError(409, 'ALREADY_PAID', 'Essa fatura já está paga.')
     await returnAdvanceMoney(tx, userId, advance)
     if (advance.settlementId) {
       await tx.settlement.update({
