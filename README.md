@@ -2,7 +2,11 @@
 
 [![CI](https://github.com/Samuel-Davi/fluxo/actions/workflows/ci.yml/badge.svg)](https://github.com/Samuel-Davi/fluxo/actions/workflows/ci.yml)
 
-App pessoal de finanças para o dia a dia: cartões de crédito, compras parceladas, gastos divididos com outras pessoas e entradas. É uma web instalável no celular, com API própria. Depois vêm os comandos por texto e voz (o assistente **Jarvis**) e as tarefas e projetos.
+App pessoal de finanças para o dia a dia: cartões de crédito, compras parceladas, gastos divididos com outras pessoas e entradas. É uma web instalável no celular, com API própria. Já aceita comandos por texto, lidos por regras e sempre com confirmação antes de gravar; depois vêm a voz (o assistente **Jarvis**) e as tarefas e projetos.
+
+<p>
+  <img src="docs/img/fluxo-comando.gif" width="300" alt="Comando digitado: a frase vira um gasto de R$ 10,98 no cartão BB, que só é gravado depois de Confirmar; em seguida, a pergunta sobre a fatura do BB já mostra o novo total">
+</p>
 
 <p>
   <img src="docs/img/celular-inicio.png" width="260" alt="Tela Início no celular: total a pagar, cartões deslizantes e quem te deve">
@@ -19,6 +23,7 @@ _Todos os dados das capturas são fictícios._
 
 ## O que faz hoje
 
+- **Comandos por texto**: "cadastre um gasto no cartão do BB de Uber para casa, 10,98, hoje" vira uma proposta que só grava depois de Confirmar; perguntas como "quanto falta na fatura do BB?" respondem na hora. As frases são lidas por regras, sem IA na nuvem.
 - **Fatura certa pela data da compra**, respeitando o dia de fechamento e o de vencimento de cada cartão. Se o banco muda as datas em um mês, dá para ajustar só aquela fatura.
 - **Parcelamento** sem perder centavo: o resto da divisão vai para a 1ª parcela e cada parcela cai na fatura seguinte.
 - **Divisão** de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim".
@@ -115,12 +120,12 @@ Outros comandos: `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` e `p
 
 ## Limitações
 
-- Comandos por texto e voz ainda não existem.
+- Voz ainda não existe. Os comandos por texto entendem um conjunto de frases (32 de 33 na medição com frases fictícias) e, quando não entendem um gasto, abrem o formulário com o que reconheceram.
 - Tarefas e projetos estão só no schema do banco.
 - A regra de fechamento da fatura foi conferida com uma fatura real só. A fatura de uma parcela pode ser mudada à mão.
 - Gastos constantes valem só para cartão, uma vez por mês, e são lançados quando o app é aberto.
 - Pagar a fatura quita a sua parte, e gasto com parte quitada não pode ser alterado nem removido antes de remover a quitação, em Faturas.
-- O rendimento do cofrinho é só anotado: o app não calcula nem estima.
+- O rendimento da caixinha é só anotado: o app não calcula nem estima.
 - Cartão ou pessoa arquivada não pode ser desarquivada.
 - Mudar os dias de um cartão atualiza só as faturas que ainda não fecharam, sem mover as compras já lançadas.
 - Não há cadastro de usuário nem recuperação de senha.
@@ -129,9 +134,8 @@ Outros comandos: `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` e `p
 
 ## Próximos passos
 
-1. Comandos de texto por regras, com confirmação antes de gravar.
-2. Demonstração com um LLM, só com dados fictícios.
-3. Integração com o `jarvis-claps`, para consultar e lançar por voz no PC.
-4. Tarefas e projetos com percentual de progresso.
+1. Demonstração com um LLM, só com dados fictícios.
+2. Integração com o `jarvis-claps`, para consultar e lançar por voz no PC.
+3. Tarefas e projetos com percentual de progresso.
 
 A ordem completa está no [story map](docs/story-map.md). Os critérios de cada passo estão no [roteiro](passo-a-passo.md).
