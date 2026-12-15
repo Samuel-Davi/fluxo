@@ -27,6 +27,7 @@ const share = {
   id: 's2',
   personId: 'p2',
   personName: 'Ana',
+  isSelf: false,
   amountCents: 1500,
   paidCents: 500,
   missingCents: 1000,
@@ -273,6 +274,38 @@ describe('faturas', () => {
     expect(writes[0]?.body).toMatchObject({ amountCents: 1000, destination: 'FLOAT' })
     expect(writes[0]?.body).not.toHaveProperty('boxId')
     expect(writes[0]?.body).toHaveProperty('paidOn')
+  })
+
+  it('a minha parte ("Eu") pergunta o destino, mas o padrão é só quitar', async () => {
+    const mine = { ...share, id: 's1', personId: 'p1', personName: 'Eu', isSelf: true }
+    const body = detail('old').body
+    const withMine = { ...body, items: [{ ...body.items[0]!, shares: [mine] }] }
+    const { writes } = openApp('/faturas', {
+      ...routes,
+      'GET /api/invoices/old': { status: 200, body: withMine },
+      'GET /api/savings': {
+        status: 200,
+        body: {
+          totalCents: 0,
+          byAccount: [],
+          boxes: [{ id: 'b1', name: 'Roxa', accountName: 'PicPay', parts: [] }],
+        },
+      },
+      'POST /api/shares/s1/settlements': { status: 201, body: {} },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Quitar parte de Eu' }))
+    const item = within(expenseItem())
+    await waitFor(() =>
+      expect(
+        item.getByRole<HTMLButtonElement>('button', { name: 'Confirmar quitação' }).disabled,
+      ).toBe(false),
+    )
+    expect(item.getByLabelText<HTMLInputElement>('Só quitar').checked).toBe(true)
+    expect(item.getByLabelText<HTMLInputElement>('Guardar no float').checked).toBe(false)
+    await user.click(item.getByRole('button', { name: 'Confirmar quitação' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]?.body).toMatchObject({ destination: 'NONE' })
   })
 
   it('escolher uma caixinha envia o boxId dela', async () => {

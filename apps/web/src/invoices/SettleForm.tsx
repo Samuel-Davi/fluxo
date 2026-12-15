@@ -11,6 +11,7 @@ import { useSubmit } from '../lib/useSubmit.js'
 type Props = {
   shareId: string
   personName: string
+  isSelf: boolean
   missingCents: number
   invoice: Pick<InvoiceDetail, 'paidOn' | 'floatPart' | 'cardName' | 'dueDate'>
   onDone: () => void
@@ -22,6 +23,7 @@ type Props = {
 export function SettleForm({
   shareId,
   personName,
+  isSelf,
   missingCents,
   invoice,
   onDone,
@@ -34,8 +36,8 @@ export function SettleForm({
   const boxes = savings.data?.boxes ?? []
   const canFloat = invoice.floatPart !== null || boxes.length > 0
   const [chosen, setChosen] = useState<SettlementDestination | null>(null)
-  // Sem caixinha para guardar, o padrão é só quitar.
-  const destination = chosen ?? (canFloat ? 'FLOAT' : 'NONE')
+  // A minha parte, ou sem caixinha para guardar, o padrão é só quitar.
+  const destination = chosen ?? (canFloat && !isSelf ? 'FLOAT' : 'NONE')
   const loading = asks && savings.data === undefined && savings.error === ''
   const needsBox = destination === 'FLOAT' && invoice.floatPart === null
 

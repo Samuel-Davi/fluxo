@@ -66,6 +66,7 @@ export const invoiceDetailResponse = invoiceResponse.extend({
           id: z.string(),
           personId: z.string(),
           personName: z.string(),
+          isSelf: z.boolean(), // a parte é minha ("Eu")
           amountCents: z.number().int(),
           paidCents: z.number().int(),
           missingCents: z.number().int(),

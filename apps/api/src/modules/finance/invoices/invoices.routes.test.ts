@@ -13,7 +13,7 @@ type Detail = Invoice & {
     description: string
     number: number
     amountCents: number
-    shares: { id: string; personId: string; missingCents: number }[]
+    shares: { id: string; personId: string; isSelf: boolean; missingCents: number }[]
   }[]
 }
 
@@ -53,6 +53,11 @@ describe('faturas, quitação e ajuste de parcela', () => {
 
     const full = await detail(invoice!.id)
     expect(full.items.map((i) => i.amountCents)).toEqual([6000, 4000])
+    // A tela sabe qual parte é a minha (a quitação dela não guarda no float por padrão).
+    expect(full.items[1]!.shares.map((s) => [s.personId, s.isSelf])).toEqual([
+      [eu, true],
+      [ana, false],
+    ])
     expect(full.people).toMatchObject([
       { personName: 'Eu', totalCents: 7500, paidCents: 0, missingCents: 7500 },
       { personName: 'Ana', totalCents: 2500, paidCents: 1000, missingCents: 1500 },

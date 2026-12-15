@@ -86,6 +86,7 @@ export function InvoiceItem({ item, dueDate, invoice, onChanged, onUnchanged }: 
             <SettleForm
               shareId={share.id}
               personName={share.personName}
+              isSelf={share.isSelf}
               missingCents={share.missingCents}
               invoice={invoice}
               onDone={() => {
