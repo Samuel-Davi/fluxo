@@ -1,7 +1,14 @@
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
+import {
+  applyDestination,
+  restoreDestination,
+  revertAdvance,
+  revertDestination,
+  type DestinationState,
+} from '../invoices/advances.repository.js'
 import { syncDueDates } from '../invoices/dates.repository.js'
-import { revertSavingsBox, type BoxSnapshot } from '../savings/savings.repository.js'
+import { revertSavings } from '../savings/parts.repository.js'
 import { restoreSnapshot, type Snapshot } from '../transactions/snapshot.js'
 import { audit, inUserTransaction, toDate, type AuditEntry, type Tx } from '../write.js'
 
@@ -14,6 +21,8 @@ type Undoable = {
     | 'RecurringRule'
     | 'Invoice'
     | 'SavingsBox'
+    | 'SavingsPart'
+    | 'InvoiceAdvance'
     | 'Classification'
   entityId: string
 }
@@ -22,6 +31,7 @@ type InvoicePayload =
   | {
       settlementIds: string[]
       savingsBox?: { id: string; amountCents: number; updatedOn: string; archivedAt: null }
+      savingsPart?: { id: string; amountCents: number; archivedAt: null }
     }
   | { dates: { closingDate: string; dueDate: string } }
   | { installments: { id: string; invoiceId: string | null; dueDate: string }[] }
@@ -47,13 +57,100 @@ async function revertInvoice(tx: Tx, id: string, before: InvoicePayload) {
       where: { id },
       data: { status: 'OPEN', paidAt: null, yieldCents: null },
     })
-    // E o cofrinho ligado volta com o saldo de antes, fora do arquivo.
+    // E a parte de float e a caixinha voltam com os valores de antes, fora do arquivo.
+    if (before.savingsPart) {
+      const { id: partId, amountCents, archivedAt } = before.savingsPart
+      await tx.savingsPart.update({ where: { id: partId }, data: { amountCents, archivedAt } })
+    }
     if (before.savingsBox) {
       const { id: boxId, amountCents, updatedOn, archivedAt } = before.savingsBox
       await tx.savingsBox.update({
         where: { id: boxId },
         data: { amountCents, updatedOn: toDate(updatedOn), archivedAt },
       })
+    }
+  }
+}
+
+type RemovedSettlement = Partial<DestinationState> & {
+  shareId: string
+  amountCents: number
+  paidOn: string
+  note: string | null
+  destination?: 'FLOAT' | 'ADVANCE' | 'NONE'
+  floatPartId?: string | null
+  boxId?: string
+}
+
+/**
+ * Quitação nasce (sozinha ou num lote do assistente) e é removida. O destino volta pelo estado
+ * guardado (`parts` no registro); entradas de antes dele, pelo valor.
+ */
+async function revertSettlement(
+  tx: Tx,
+  userId: string,
+  action: Undoable['action'],
+  entityId: string,
+  payload: unknown,
+) {
+  if (action === 'create') {
+    const saved = (payload ?? {}) as { ids?: string[] } & Partial<DestinationState>
+    const ids = saved.ids ?? [entityId]
+    if (saved.parts) {
+      await tx.invoiceAdvance.deleteMany({ where: { settlementId: { in: ids } } })
+      await tx.settlement.deleteMany({ where: { id: { in: ids } } })
+      await restoreDestination(tx, userId, saved)
+    } else {
+      for (const id of ids) await revertDestination(tx, userId, id)
+      await tx.settlement.deleteMany({ where: { id: { in: ids } } })
+    }
+    return
+  }
+  const before = payload as RemovedSettlement
+  const { shareId, amountCents, note, destination = 'NONE' } = before
+  const paidOn = toDate(before.paidOn)
+  if (before.parts) {
+    // A parte pode ter saído desde então: o vínculo fica vazio.
+    const partIf = async (id: string | null | undefined) =>
+      id && (await tx.savingsPart.count({ where: { id } })) > 0 ? id : null
+    await tx.settlement.create({
+      data: {
+        id: entityId,
+        shareId,
+        amountCents,
+        paidOn,
+        note,
+        destination,
+        floatPartId: await partIf(before.floatPartId),
+      },
+    })
+    const { advance } = before
+    if (advance) {
+      await tx.invoiceAdvance.create({
+        data: {
+          id: advance.id,
+          userId,
+          invoiceId: advance.invoiceId,
+          amountCents: advance.amountCents,
+          paidOn: toDate(advance.paidOn),
+          settlementId: entityId,
+          fromPartId: await partIf(advance.fromPartId),
+        },
+      })
+    }
+    await restoreDestination(tx, userId, before)
+    return
+  }
+  // Remoção de antes do estado guardado: o destino é aplicado de novo, se ainda der.
+  const settlement = await tx.settlement.create({
+    data: { id: entityId, shareId, amountCents, paidOn, note },
+  })
+  if (destination !== 'NONE') {
+    try {
+      await applyDestination(tx, userId, settlement, destination, before.boxId)
+    } catch (error) {
+      // Caixinha arquivada ou nenhuma: fica só a quitação (o erro vem antes de qualquer escrita).
+      if (!(error instanceof AppError)) throw error
     }
   }
 }
@@ -67,8 +164,10 @@ async function revert(
   // Quitação nasce e é removida; parcela só é ajustada; gasto e entrada também são alterados.
   if (entityType === 'Invoice') {
     await revertInvoice(tx, entityId, payload as InvoicePayload)
-  } else if (entityType === 'SavingsBox') {
-    await revertSavingsBox(tx, entityId, action, payload as BoxSnapshot)
+  } else if (entityType === 'SavingsBox' || entityType === 'SavingsPart') {
+    await revertSavings(tx, { entityType, entityId, action }, payload)
+  } else if (entityType === 'InvoiceAdvance') {
+    await revertAdvance(tx, userId, { entityId, action }, payload)
   } else if (entityType === 'Classification') {
     // Só entram no lote os gastos sem categoria: desfazer é tirá-la de novo.
     const { ids } = payload as { ids: string[] }
@@ -84,21 +183,7 @@ async function revert(
     })
     await tx.recurringRule.update({ where: { id: entityId }, data: { active: false } })
   } else if (entityType === 'Settlement') {
-    if (action === 'create') {
-      // Um pagamento repartido pelo assistente registra todas as quitações dele.
-      const ids = (payload as { ids?: string[] } | null)?.ids ?? [entityId]
-      await tx.settlement.deleteMany({ where: { id: { in: ids } } })
-    } else {
-      const before = payload as {
-        shareId: string
-        amountCents: number
-        paidOn: string
-        note: string | null
-      }
-      await tx.settlement.create({
-        data: { ...before, id: entityId, paidOn: toDate(before.paidOn) },
-      })
-    }
+    await revertSettlement(tx, userId, action, entityId, payload)
   } else if (entityType === 'Installment') {
     const before = payload as { invoiceId: string | null; dueDate: string }
     await tx.installment.update({
@@ -130,6 +215,8 @@ export function lastUndoable(tx: Tx, userId: string) {
           'RecurringRule',
           'Invoice',
           'SavingsBox',
+          'SavingsPart',
+          'InvoiceAdvance',
           'Classification',
         ],
       },

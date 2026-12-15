@@ -48,6 +48,7 @@ export const overview = {
         },
       ],
     },
+    reminders: [],
     weeks: [
       { startDay: 1, endDay: 7, totalCents: 4500 },
       { startDay: 8, endDay: 14, totalCents: 12300 },

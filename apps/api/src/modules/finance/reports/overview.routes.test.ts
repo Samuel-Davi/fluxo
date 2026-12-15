@@ -18,6 +18,15 @@ type Overview = Totals & {
     }[]
   }
   weeks: { startDay: number; endDay: number; totalCents: number }[]
+  reminders: {
+    invoiceId: string
+    cardName: string
+    dueDate: string
+    daysLeft: number
+    takeOutCents: number
+    boxName: string | null
+    payCents: number
+  }[]
 }
 
 describe('resumo geral', () => {
@@ -147,11 +156,84 @@ describe('resumo geral', () => {
     ])
   })
 
+  describe('avisos de vencimento', () => {
+    const inDays = (days: number) => {
+      const [y, m, d] = todayIn('America/Manaus', new Date()).split('-').map(Number)
+      return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10)
+    }
+    // Uma fatura de 300,00 que vence em `days` dias.
+    let month = 0
+    async function invoiceDue(days: number) {
+      month += 1 // cada gasto em um mês, para cada um ter a sua fatura
+      await ctx.me.expense({ totalCents: 30_000, purchaseDate: `2099-0${month}-01` })
+      const invoice = await ctx.app.prisma.invoice.findFirstOrThrow({
+        where: { dueDate: { gte: new Date('2099-01-01') } },
+        orderBy: { dueDate: 'desc' },
+      })
+      await ctx.app.prisma.invoice.update({
+        where: { id: invoice.id },
+        data: { dueDate: new Date(inDays(days)) },
+      })
+      return invoice.id
+    }
+    const box = async () => {
+      const account = (
+        await ctx.me.call<{ id: string }>('POST', '/api/accounts', { name: 'Conta Banco' })
+      ).body.id
+      return (
+        await ctx.me.call<{ id: string }>('POST', '/api/savings', {
+          name: 'Caixinha',
+          accountId: account,
+          amountCents: 100_000,
+        })
+      ).body.id
+    }
+
+    it('fatura que vence em 2 dias, com parte e adiantamento', async () => {
+      const id = await invoiceDue(2)
+      await ctx.me.call('PUT', `/api/invoices/${id}/float`, {
+        boxId: await box(),
+        amountCents: 26_950,
+      })
+      await ctx.me.call('POST', `/api/invoices/${id}/advances`, {
+        paidOn: inDays(0),
+        amountCents: 3050,
+        from: 'OTHER',
+      })
+      expect((await overview()).reminders).toEqual([
+        {
+          invoiceId: id,
+          cardName: 'Cartão Fictício',
+          dueDate: inDays(2),
+          daysLeft: 2,
+          takeOutCents: 26_950,
+          boxName: 'Conta Banco',
+          payCents: 26_950,
+        },
+      ])
+    })
+
+    it('vencida e não paga aparece, com dias negativos e sem caixinha', async () => {
+      const id = await invoiceDue(-2)
+      expect((await overview()).reminders).toMatchObject([
+        { invoiceId: id, daysLeft: -2, takeOutCents: 0, boxName: null, payCents: 30_000 },
+      ])
+    })
+
+    it('paga, ou longe do vencimento, não aparece', async () => {
+      const paid = await invoiceDue(1)
+      await ctx.me.call('POST', `/api/invoices/${paid}/pay`, {})
+      await invoiceDue(10)
+      expect((await overview()).reminders).toEqual([])
+    })
+  })
+
   it('sem nada, tudo zerado; e só para quem está logado', async () => {
     expect(await overview()).toMatchObject({
       totalCents: 0,
       cards: [],
       owed: { totalCents: 0, people: [] },
+      reminders: [],
     })
     expect((await ctx.app.inject({ method: 'GET', url: '/api/overview' })).statusCode).toBe(401)
   })

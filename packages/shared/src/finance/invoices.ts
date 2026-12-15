@@ -7,6 +7,7 @@ export const invoiceDetailQuery = z.object({ personId: z.uuid().optional() })
 // O cofrinho da fatura. `paidOn` preenchido = já paguei o banco.
 export const floatFields = {
   savedCents: z.number().int(),
+  advancedCents: z.number().int(),
   toSaveCents: z.number().int(),
   surplusCents: z.number().int(),
   paidOn: z.iso.date().nullable(),
@@ -30,16 +31,25 @@ export const payInvoiceInput = z.object({
 export type PayInvoiceInput = z.infer<typeof payInvoiceInput>
 
 export const invoiceDetailResponse = invoiceResponse.extend({
-  // O cofrinho ligado, se ativo. Arquivado, a fatura volta a mostrar só as quitações.
-  savingsBox: z
+  // A parte de float, se ativa. Arquivada, a fatura volta a mostrar só os adiantamentos.
+  floatPart: z
     .object({
       id: z.string(),
-      accountId: z.string().nullable(),
+      boxId: z.string(),
+      boxName: z.string(),
       accountName: z.string().nullable(),
       amountCents: z.number().int(),
-      updatedOn: z.iso.date(),
     })
     .nullable(),
+  advances: z.array(
+    z.object({
+      id: z.string(),
+      amountCents: z.number().int(),
+      paidOn: z.iso.date(),
+      fromFloat: z.boolean(), // saiu da parte de float da fatura
+      settlementId: z.string().nullable(), // a quitação que o originou
+    }),
+  ),
   people: z.array(totalsResponse.extend({ personId: z.string(), personName: z.string() })),
   items: z.array(
     z.object({
@@ -56,6 +66,7 @@ export const invoiceDetailResponse = invoiceResponse.extend({
           id: z.string(),
           personId: z.string(),
           personName: z.string(),
+          isSelf: z.boolean(), // a parte é minha ("Eu")
           amountCents: z.number().int(),
           paidCents: z.number().int(),
           missingCents: z.number().int(),
@@ -68,6 +79,13 @@ export const invoiceDetailResponse = invoiceResponse.extend({
   ),
 })
 export type InvoiceDetailResponse = z.infer<typeof invoiceDetailResponse>
+
+export const createAdvanceInput = z.object({
+  amountCents: centsField,
+  paidOn: dateField.optional(), // sem data: hoje, no fuso do usuário
+  from: z.enum(['FLOAT', 'OTHER']), // da parte de float da fatura, ou de outro dinheiro
+})
+export type CreateAdvanceInput = z.infer<typeof createAdvanceInput>
 
 export const updateInvoiceDatesInput = z.object({ closingDate: dateField, dueDate: dateField })
 export type UpdateInvoiceDatesInput = z.infer<typeof updateInvoiceDatesInput>
@@ -105,9 +123,15 @@ export const installmentResponse = z.object({
 })
 export type InstallmentResponse = z.infer<typeof installmentResponse>
 
+// Para onde vai o dinheiro de uma quitação: parte de float, adiantamento ou só quitar.
+export const settlementDestination = z.enum(['FLOAT', 'ADVANCE', 'NONE'])
+export type SettlementDestination = z.infer<typeof settlementDestination>
+
 export const createSettlementInput = z.object({
   amountCents: centsField,
   paidOn: dateField.optional(), // sem data: hoje, no fuso do usuário
+  destination: settlementDestination.optional(), // sem destino: NONE
+  boxId: z.uuid().optional(), // caixinha do float, só quando a fatura ainda não tem parte
   note: z.string().trim().max(200).optional(),
 })
 export type CreateSettlementInput = z.infer<typeof createSettlementInput>

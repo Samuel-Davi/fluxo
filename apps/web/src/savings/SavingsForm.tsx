@@ -2,23 +2,24 @@ import type { FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext.js'
 import { send } from '../lib/api.js'
 import { todayLocal } from '../lib/date.js'
-import { centsToInput, requireBalance } from '../lib/money.js'
+import { requireBalance } from '../lib/money.js'
 import type { Account, SavingsBox } from '../lib/types.js'
 import { useSubmit } from '../lib/useSubmit.js'
 
 type Props = {
   accounts: Account[]
-  box?: SavingsBox // sem ele, é um cofrinho novo
-  onSaved: () => void
+  box?: SavingsBox // sem ele, é uma caixinha nova
+  onSaved: (message: string) => void
   onCancel: () => void
 }
 
-// Criar ou editar um cofrinho. Salvar troca o saldo (uma foto), não soma.
+// Criar ou editar uma caixinha. O saldo só entra na criação; depois, "Atualizar saldo".
 export function SavingsForm({ accounts, box, onSaved, onCancel }: Props) {
   const { api } = useAuth()
   const { sending, error, run } = useSubmit()
-  // Cofrinho sem conta, ou numa conta arquivada (fora da lista): a escolha fica em branco.
+  // Caixinha sem conta, ou numa conta arquivada (fora da lista): a escolha fica em branco.
   const accountId = accounts.some((a) => a.id === box?.accountId) ? box?.accountId : undefined
+  const label = box ? 'Editar caixinha' : 'Nova caixinha'
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -28,21 +29,24 @@ export function SavingsForm({ accounts, box, onSaved, onCancel }: Props) {
       const body = {
         name: data.get('name'),
         accountId: data.get('accountId'),
-        amountCents: requireBalance(data.get('amount')),
-        updatedOn: data.get('date'),
         ...(note && { note }),
       }
-      await api.fetch(
-        box ? `/api/savings/${box.id}` : '/api/savings',
-        send(box ? 'PUT' : 'POST', body),
-      )
-      onSaved()
+      if (box) {
+        await api.fetch(`/api/savings/${box.id}`, send('PUT', body))
+      } else {
+        const balance = {
+          amountCents: requireBalance(data.get('amount')),
+          updatedOn: data.get('date'),
+        }
+        await api.fetch('/api/savings', send('POST', { ...body, ...balance }))
+      }
+      onSaved('Caixinha salva.')
     })
   }
 
   return (
-    <form className="card" aria-label={box ? 'Editar cofrinho' : 'Novo cofrinho'} onSubmit={submit}>
-      <h2>{box ? 'Editar cofrinho' : 'Novo cofrinho'}</h2>
+    <form className="card" aria-label={label} onSubmit={submit}>
+      <h2>{label}</h2>
       <label>
         Descrição
         <input name="name" maxLength={40} defaultValue={box?.name} required />
@@ -62,20 +66,18 @@ export function SavingsForm({ accounts, box, onSaved, onCancel }: Props) {
           ))}
         </select>
       </label>
-      <label>
-        Valor (R$)
-        <input
-          name="amount"
-          inputMode="decimal"
-          autoComplete="off"
-          defaultValue={box ? centsToInput(box.amountCents) : undefined}
-          required
-        />
-      </label>
-      <label>
-        Data
-        <input name="date" type="date" defaultValue={box?.updatedOn ?? todayLocal()} required />
-      </label>
+      {!box && (
+        <>
+          <label>
+            Saldo (R$)
+            <input name="amount" inputMode="decimal" autoComplete="off" required />
+          </label>
+          <label>
+            Data
+            <input name="date" type="date" defaultValue={todayLocal()} required />
+          </label>
+        </>
+      )}
       <label>
         Observação
         <input name="note" maxLength={200} defaultValue={box?.note ?? ''} />

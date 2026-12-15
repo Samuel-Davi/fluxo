@@ -9,6 +9,7 @@ import type {
   InvoiceDetailResponse,
   InvoiceResponse,
   OverviewResponse,
+  PartResponse,
   PersonResponse,
   RecurringResponse,
   SavingsBoxResponse,
@@ -36,3 +37,4 @@ export type Uncategorized = UncategorizedGroup
 export type RecurringRule = RecurringResponse
 export type Savings = SavingsResponse
 export type SavingsBox = SavingsBoxResponse
+export type SavingsPart = PartResponse

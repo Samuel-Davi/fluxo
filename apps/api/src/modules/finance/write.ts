@@ -12,6 +12,8 @@ export type AuditEntry = {
     | 'RecurringRule'
     | 'Invoice'
     | 'SavingsBox'
+    | 'SavingsPart'
+    | 'InvoiceAdvance'
     | 'Classification'
   entityId: string
   action: 'create' | 'update' | 'delete' | 'undo'

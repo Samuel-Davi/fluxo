@@ -1,9 +1,10 @@
 import {
+  createAdvanceInput,
   createSettlementInput,
   payInvoiceInput,
   idParams,
   installmentResponse,
-  invoiceSavingsInput,
+  invoiceFloatInput,
   invoiceDetailQuery,
   invoiceDetailResponse,
   invoiceResponse,
@@ -19,8 +20,9 @@ import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { launchOnRead } from '../recurring/launch.hook.js'
 import { toDateText } from '../write.js'
+import { createAdvance, removeAdvance } from './advances.repository.js'
 import { reallocateExpenses, updateInvoiceDates } from './dates.repository.js'
-import { payInvoice, updateInvoiceSavings } from './float.repository.js'
+import { payInvoice, updateInvoiceFloat } from './float.repository.js'
 import {
   getInvoice,
   listInvoices,
@@ -142,20 +144,46 @@ export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
     },
   )
 
-  app.put(
-    '/invoices/:id/savings',
+  app.post(
+    '/invoices/:id/advances',
     {
       schema: {
         tags,
-        summary: 'Atualiza o cofrinho da fatura (cria se não houver)',
+        summary: 'Adianta a fatura, do float dela ou de outro dinheiro',
         params: idParams,
-        body: invoiceSavingsInput,
+        body: createAdvanceInput,
+        response: { 201: invoiceDetailResponse },
+      },
+    },
+    async (request, reply) => {
+      const { user, params, body } = request
+      return reply.status(201).send(await createAdvance(app.prisma, user.id, params.id, body))
+    },
+  )
+
+  app.delete(
+    '/advances/:id',
+    { schema: { tags, summary: 'Remove um adiantamento', params: idParams } },
+    async (request, reply) => {
+      await removeAdvance(app.prisma, request.user.id, request.params.id)
+      return reply.status(204).send()
+    },
+  )
+
+  app.put(
+    '/invoices/:id/float',
+    {
+      schema: {
+        tags,
+        summary: 'Atualiza a parte de float da fatura (cria se não houver)',
+        params: idParams,
+        body: invoiceFloatInput,
         response: { 200: invoiceDetailResponse },
       },
     },
     (request) => {
       const { user, params, body } = request
-      return updateInvoiceSavings(app.prisma, user.id, params.id, body)
+      return updateInvoiceFloat(app.prisma, user.id, params.id, body)
     },
   )
 

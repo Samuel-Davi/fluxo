@@ -66,7 +66,22 @@ async function describeEntry(tx: Tx, userId: string, entry: Entry): Promise<stri
   }
   if (entityType === 'SavingsBox') {
     const box = await tx.savingsBox.findFirst({ where: { id: entityId, userId } })
-    return `${action === 'create' ? 'a criação' : 'a mudança'} do cofrinho "${box?.name}"`
+    return `${action === 'create' ? 'a criação' : 'a mudança'} da caixinha "${box?.name}"`
+  }
+  if (entityType === 'SavingsPart') {
+    const part = await tx.savingsPart.findFirst({ where: { id: entityId, userId } })
+    return `${action === 'create' ? 'a criação' : 'a mudança'} da parte "${part?.name}"`
+  }
+  if (entityType === 'InvoiceAdvance') {
+    const saved = entry.payload as { amountCents: number } | null
+    const advance = await tx.invoiceAdvance.findFirst({
+      where: { id: entityId, userId },
+      include: { invoice: { include: { card: true } } },
+    })
+    const card = advance ? ` da fatura do ${advance.invoice.card.name}` : ''
+    return action === 'create'
+      ? `o adiantamento de ${brl(advance?.amountCents ?? 0)}${card}`
+      : `a remoção do adiantamento de ${brl(saved?.amountCents ?? 0)}`
   }
   const { ids } = entry.payload as { ids: string[] }
   return `a categoria posta em ${ids.length === 1 ? '1 gasto' : `${ids.length} gastos`}`

@@ -131,7 +131,7 @@ describe('categorias', () => {
       expect(await accounts()).toEqual([])
     })
 
-    it('não arquiva conta com cofrinho ativo', async () => {
+    it('não arquiva conta com caixinha ativa', async () => {
       const account = (await createAccount('Conta Teste')).body
       const box = (name: string) =>
         ctx.me.call<{ id: string }>('POST', '/api/savings', {
@@ -149,7 +149,7 @@ describe('categorias', () => {
         `/api/accounts/${account.id}/archive`,
       )
       expect([reply.status, reply.code]).toEqual([409, 'ACCOUNT_IN_USE'])
-      expect(reply.body.error.message).toContain('Emergência, Viagem')
+      expect(reply.body.error.message).toBe('Essa conta tem caixinhas ativas: Emergência, Viagem.')
       expect(reply.body.error.message).not.toContain('Antigo')
       expect(await accounts()).toHaveLength(1)
     })

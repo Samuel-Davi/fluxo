@@ -2,22 +2,23 @@ import type { InstallmentResponse } from '@fluxo/shared'
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext.js'
 import { send } from '../lib/api.js'
-import { formatDate, todayLocal } from '../lib/date.js'
-import { centsToInput, requireCents } from '../lib/money.js'
+import { formatDate } from '../lib/date.js'
 import type { InvoiceDetail } from '../lib/types.js'
 import { useSubmit } from '../lib/useSubmit.js'
 import { useMoney } from '../ui/hideValues.js'
 import { RemoveButton } from '../ui/RemoveButton.js'
+import { SettleForm } from './SettleForm.js'
 
 type Props = {
   item: InvoiceDetail['items'][number]
   dueDate: string
+  invoice: Pick<InvoiceDetail, 'paidOn' | 'floatPart' | 'cardName' | 'dueDate'>
   onChanged: (text: string) => void
   onUnchanged: (text: string) => void
 }
 
 // Uma parcela da fatura: quitar a parte de alguém ou mover para outra fatura.
-export function InvoiceItem({ item, dueDate, onChanged, onUnchanged }: Props) {
+export function InvoiceItem({ item, dueDate, invoice, onChanged, onUnchanged }: Props) {
   const { api } = useAuth()
   const { sending, error, run } = useSubmit()
   const money = useMoney()
@@ -82,40 +83,18 @@ export function InvoiceItem({ item, dueDate, onChanged, onUnchanged }: Props) {
             </ul>
           )}
           {open === share.id && (
-            <form
-              onSubmit={(event) =>
-                write(event, 'Quitação salva.', async (data) =>
-                  api.fetch<object>(
-                    `/api/shares/${share.id}/settlements`,
-                    send('POST', {
-                      amountCents: requireCents(data.get('amount')),
-                      paidOn: data.get('paidOn'),
-                    }),
-                  ),
-                )
-              }
-            >
-              <label>
-                Valor pago (R$)
-                <input
-                  name="amount"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  defaultValue={centsToInput(share.missingCents)}
-                  required
-                />
-              </label>
-              <label>
-                Pago em
-                <input name="paidOn" type="date" defaultValue={todayLocal()} required />
-              </label>
-              <button type="submit" disabled={sending}>
-                Confirmar quitação
-              </button>
-              <button type="button" onClick={() => setOpen(null)}>
-                Cancelar
-              </button>
-            </form>
+            <SettleForm
+              shareId={share.id}
+              personName={share.personName}
+              isSelf={share.isSelf}
+              missingCents={share.missingCents}
+              invoice={invoice}
+              onDone={() => {
+                setOpen(null)
+                onChanged('Quitação salva.')
+              }}
+              onCancel={() => setOpen(null)}
+            />
           )}
         </div>
       ))}

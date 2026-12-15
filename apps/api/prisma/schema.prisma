@@ -35,6 +35,8 @@ model User {
   sessions       Session[]
   apiTokens      ApiToken[]
   savings        SavingsBox[]
+  savingsParts   SavingsPart[]
+  advances       InvoiceAdvance[]
 }
 
 enum Source {
@@ -179,13 +181,14 @@ model Invoice {
   yieldCents  Int? // quanto o cofrinho rendeu, anotado no pagamento
 
   installments Installment[]
-  savings      SavingsBox?
+  floatPart    SavingsPart?
+  advances     InvoiceAdvance[]
 
   @@unique([cardId, dueDate])
   @@index([userId, dueDate])
 }
 
-// Cofrinho: dinheiro guardado numa conta. Com `invoiceId`, é o float de uma fatura.
+// Caixinha: o saldo de uma conta no banco, separado em partes. O resto é o "não separado".
 model SavingsBox {
   id          String    @id @default(uuid())
   userId      String
@@ -193,15 +196,55 @@ model SavingsBox {
   name        String
   accountId   String? // nulo só nos migrados ("sem conta" na tela)
   account     Account?  @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  amountCents Int
+  amountCents Int // saldo do banco
   updatedOn   DateTime  @db.Date
   note        String?
-  invoiceId   String?   @unique
-  invoice     Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   archivedAt  DateTime? @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
+  parts SavingsPart[]
+
   @@index([userId, archivedAt])
+}
+
+// Parte de uma caixinha. Com `invoiceId`, é o float de uma fatura (uma por fatura).
+model SavingsPart {
+  id          String     @id @default(uuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  boxId       String
+  box         SavingsBox @relation(fields: [boxId], references: [id], onDelete: Cascade)
+  name        String
+  amountCents Int // >= 0
+  note        String?
+  invoiceId   String?    @unique
+  invoice     Invoice?   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  archivedAt  DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+
+  advances    InvoiceAdvance[]
+  settlements Settlement[]
+
+  @@index([boxId])
+  @@index([userId, archivedAt])
+}
+
+// Dinheiro já pago ao banco antes do vencimento: abate o que falta pagar da fatura.
+model InvoiceAdvance {
+  id           String       @id @default(uuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invoiceId    String
+  invoice      Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amountCents  Int
+  paidOn       DateTime     @db.Date
+  settlementId String?      @unique // a quitação que o originou
+  settlement   Settlement?  @relation(fields: [settlementId], references: [id], onDelete: SetNull)
+  fromPartId   String? // a parte de float de onde o dinheiro saiu
+  fromPart     SavingsPart? @relation(fields: [fromPartId], references: [id], onDelete: SetNull)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([invoiceId])
 }
 
 // Parcela. Gasto à vista, entrada e gasto fora do cartão têm 1 parcela (1/1).
@@ -238,13 +281,27 @@ model Share {
 
 // Pagamentos/abatimentos de uma share. "Falta" = amountCents - soma das settlements.
 model Settlement {
-  id          String   @id @default(uuid())
+  id          String                @id @default(uuid())
   shareId     String
-  share       Share    @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  share       Share                 @relation(fields: [shareId], references: [id], onDelete: Cascade)
   amountCents Int
-  paidOn      DateTime @db.Date
+  paidOn      DateTime              @db.Date
   note        String?
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  destination SettlementDestination @default(NONE)
+  // A parte de float onde o dinheiro entrou (FLOAT): remover a quitação tira dela, mesmo que a
+  // parcela tenha mudado de fatura depois.
+  floatPartId String?
+  floatPart   SavingsPart?          @relation(fields: [floatPartId], references: [id], onDelete: SetNull)
+  createdAt   DateTime              @default(now()) @db.Timestamptz(3)
+
+  advance InvoiceAdvance?
+}
+
+// Para onde foi o dinheiro de uma quitação: parte de float, adiantamento da fatura ou só quitar.
+enum SettlementDestination {
+  FLOAT
+  ADVANCE
+  NONE
 }
 
 enum Frequency {

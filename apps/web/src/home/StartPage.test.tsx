@@ -21,6 +21,28 @@ describe('início', () => {
     expect(total.textContent).toContain('BB, 10/01/2999')
   })
 
+  it('avisa das faturas que vencem e leva à fatura', async () => {
+    const reminders = [
+      {
+        invoiceId: 'i1',
+        cardName: 'BB',
+        dueDate: '2999-01-10',
+        daysLeft: 1,
+        takeOutCents: 0,
+        boxName: null,
+        payCents: 30_000,
+      },
+    ]
+    openApp('/', {
+      'GET /api/overview': { status: 200, body: { ...overview.body, reminders } },
+    })
+    const link = await within(
+      await screen.findByRole('region', { name: 'Vencimentos' }),
+    ).findByRole('link')
+    expect(link.textContent?.replaceAll('\u00a0', ' ')).toBe('BB vence amanhã: pague R$ 300,00.')
+    expect(link.getAttribute('href')).toBe('/faturas?fatura=i1')
+  })
+
   it('cada cartão mostra o que falta e abre a própria fatura', async () => {
     openApp('/', home)
     const cards = await deck()

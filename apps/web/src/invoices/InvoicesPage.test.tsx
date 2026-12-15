@@ -13,6 +13,7 @@ const invoice = (id: string, dueDate: string, cardId = 'c1', cardName = 'BB') =>
   paidCents: 500,
   missingCents: 2500,
   savedCents: 500,
+  advancedCents: 0,
   toSaveCents: 2500,
   surplusCents: 0,
   paidOn: null,
@@ -26,6 +27,7 @@ const share = {
   id: 's2',
   personId: 'p2',
   personName: 'Ana',
+  isSelf: false,
   amountCents: 1500,
   paidCents: 500,
   missingCents: 1000,
@@ -35,7 +37,8 @@ const detail = (id: string) => ({
   status: 200,
   body: {
     ...invoice(id, '2020-01-10'),
-    savingsBox: null,
+    floatPart: null,
+    advances: [],
     people: [
       { personId: 'p2', personName: 'Ana', totalCents: 1500, paidCents: 500, missingCents: 1000 },
     ],
@@ -244,20 +247,135 @@ describe('faturas', () => {
     })
   })
 
-  it('quita com o valor que falta já preenchido', async () => {
+  it('quita com o valor que falta já preenchido, guardando no float na caixinha padrão', async () => {
     const { writes } = openApp('/faturas', {
       ...routes,
+      'GET /api/savings': {
+        status: 200,
+        body: {
+          totalCents: 0,
+          byAccount: [],
+          boxes: [{ id: 'b1', name: 'Roxa', accountName: 'PicPay', parts: [] }],
+        },
+      },
       'POST /api/shares/s2/settlements': { status: 201, body: {} },
     })
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Quitar parte de Ana' }))
     const item = within(expenseItem())
     expect(item.getByLabelText<HTMLInputElement>('Valor pago (R$)').value).toBe('10,00')
+    await waitFor(() =>
+      expect(item.getByLabelText<HTMLInputElement>('Guardar no float').checked).toBe(true),
+    )
+    expect(item.getByLabelText<HTMLSelectElement>('Caixinha').value).toBe('')
     await user.click(item.getByRole('button', { name: 'Confirmar quitação' }))
 
     expect(await screen.findByRole('button', { name: 'Desfazer' })).toBeDefined()
-    expect(writes[0]?.body).toMatchObject({ amountCents: 1000 })
+    expect(writes[0]?.body).toMatchObject({ amountCents: 1000, destination: 'FLOAT' })
+    expect(writes[0]?.body).not.toHaveProperty('boxId')
     expect(writes[0]?.body).toHaveProperty('paidOn')
+  })
+
+  it('a minha parte ("Eu") pergunta o destino, mas o padrão é só quitar', async () => {
+    const mine = { ...share, id: 's1', personId: 'p1', personName: 'Eu', isSelf: true }
+    const body = detail('old').body
+    const withMine = { ...body, items: [{ ...body.items[0]!, shares: [mine] }] }
+    const { writes } = openApp('/faturas', {
+      ...routes,
+      'GET /api/invoices/old': { status: 200, body: withMine },
+      'GET /api/savings': {
+        status: 200,
+        body: {
+          totalCents: 0,
+          byAccount: [],
+          boxes: [{ id: 'b1', name: 'Roxa', accountName: 'PicPay', parts: [] }],
+        },
+      },
+      'POST /api/shares/s1/settlements': { status: 201, body: {} },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Quitar parte de Eu' }))
+    const item = within(expenseItem())
+    await waitFor(() =>
+      expect(
+        item.getByRole<HTMLButtonElement>('button', { name: 'Confirmar quitação' }).disabled,
+      ).toBe(false),
+    )
+    expect(item.getByLabelText<HTMLInputElement>('Só quitar').checked).toBe(true)
+    expect(item.getByLabelText<HTMLInputElement>('Guardar no float').checked).toBe(false)
+    await user.click(item.getByRole('button', { name: 'Confirmar quitação' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]?.body).toMatchObject({ destination: 'NONE' })
+  })
+
+  it('escolher uma caixinha envia o boxId dela', async () => {
+    const { writes } = openApp('/faturas', {
+      ...routes,
+      'GET /api/savings': {
+        status: 200,
+        body: {
+          totalCents: 0,
+          byAccount: [],
+          boxes: [{ id: 'b1', name: 'Roxa', accountName: 'PicPay', parts: [] }],
+        },
+      },
+      'POST /api/shares/s2/settlements': { status: 201, body: {} },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Quitar parte de Ana' }))
+    const item = within(expenseItem())
+    await waitFor(() =>
+      expect(item.getByLabelText<HTMLInputElement>('Guardar no float').checked).toBe(true),
+    )
+    await user.selectOptions(item.getByLabelText('Caixinha'), 'b1')
+    await user.click(item.getByRole('button', { name: 'Confirmar quitação' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]?.body).toMatchObject({ destination: 'FLOAT', boxId: 'b1' })
+  })
+
+  it('não deixa confirmar enquanto as caixinhas carregam', async () => {
+    openApp('/faturas', {
+      ...routes,
+      'GET /api/savings': () => new Promise(() => {}),
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Quitar parte de Ana' }))
+    const item = within(expenseItem())
+    expect(
+      item.getByRole<HTMLButtonElement>('button', { name: 'Confirmar quitação' }).disabled,
+    ).toBe(true)
+  })
+
+  it('quita adiantando a fatura', async () => {
+    const { writes } = openApp('/faturas', {
+      ...routes,
+      'GET /api/savings': { status: 200, body: { totalCents: 0, byAccount: [], boxes: [] } },
+      'POST /api/shares/s2/settlements': { status: 201, body: {} },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Quitar parte de Ana' }))
+    const item = within(expenseItem())
+    await user.click(item.getByLabelText('Adiantar a fatura'))
+    await user.click(item.getByRole('button', { name: 'Confirmar quitação' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]?.body).toMatchObject({ destination: 'ADVANCE' })
+    expect(writes[0]?.body).not.toHaveProperty('boxId')
+  })
+
+  it('fatura paga não pergunta o destino', async () => {
+    const paid = { ...detail('old').body, paidOn: '2020-01-08' }
+    const { writes } = openApp('/faturas', {
+      ...routes,
+      'GET /api/invoices/old': { status: 200, body: paid },
+      'POST /api/shares/s2/settlements': { status: 201, body: {} },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Quitar parte de Ana' }))
+    const item = within(expenseItem())
+    expect(item.queryByLabelText('Guardar no float')).toBeNull()
+    await user.click(item.getByRole('button', { name: 'Confirmar quitação' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]?.body).not.toHaveProperty('destination')
   })
 
   it('mostra as quitações e remove uma, com Desfazer', async () => {
