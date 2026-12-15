@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { CommandBox } from '../command/CommandBox.js'
 import { formatDate, formatMonth } from '../lib/date.js'
 import type { Expense, Overview } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
@@ -30,6 +31,12 @@ export function StartPage() {
 
   return (
     <>
+      <CommandBox
+        onWritten={() => {
+          overview.reload()
+          expenses.reload()
+        }}
+      />
       {!data && <Status error={overview.error} onRetry={overview.reload} />}
       {data && data.cards.length === 0 && <p className="card">Nenhuma fatura ainda.</p>}
       {data && data.cards.length > 0 && (

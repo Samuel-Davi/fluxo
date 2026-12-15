@@ -8,6 +8,7 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
+import { commandRoutes } from './core/agent/command.routes.js'
 import { authPlugin } from './core/auth/auth.plugin.js'
 import { authRoutes } from './core/auth/auth.routes.js'
 import { meRoutes } from './core/auth/me.routes.js'
@@ -16,6 +17,7 @@ import { prismaPlugin } from './core/db/prisma.plugin.js'
 import { errorHandler } from './core/errors/error-handler.js'
 import { healthRoutes } from './core/health/health.routes.js'
 import { securityPlugin } from './core/security/security.plugin.js'
+import { financeAssistant } from './modules/finance/agent.js'
 import { catalogRoutes } from './modules/finance/catalog/catalog.routes.js'
 import { invoicesRoutes } from './modules/finance/invoices/invoices.routes.js'
 import { reportsRoutes } from './modules/finance/reports/reports.routes.js'
@@ -71,6 +73,7 @@ export async function buildApp(env: Env) {
   await app.register(reportsRoutes, { prefix: '/api' })
   await app.register(savingsRoutes, { prefix: '/api/savings' })
   await app.register(undoRoutes, { prefix: '/api' })
+  await app.register(commandRoutes, { prefix: '/api/agent', assistant: financeAssistant })
 
   return app
 }

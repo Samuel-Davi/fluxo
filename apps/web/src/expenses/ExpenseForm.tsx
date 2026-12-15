@@ -5,6 +5,7 @@ import { descriptionKey } from '../categories/descriptionKey.js'
 import { send } from '../lib/api.js'
 import { todayLocal } from '../lib/date.js'
 import { centsToInput, requireCents } from '../lib/money.js'
+import type { Draft } from '../command/CommandBox.js'
 import type { Card, ExpenseDetail, Person, RecurringRule } from '../lib/types.js'
 import { useFetch } from '../lib/useFetch.js'
 import { useSubmit } from '../lib/useSubmit.js'
@@ -18,9 +19,16 @@ type Props = {
   rule?: RecurringRule // presente = edição dos próximos lançamentos de um gasto constante
   onSaved: (recurring: boolean) => void
   onCancel?: () => void
+  draft?: Draft | undefined // gasto novo que o assistente entendeu em parte
 }
 
-export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }: Props) {
+const plain = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+
+export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel, draft }: Props) {
   const { api } = useAuth()
   const { sending, error, run } = useSubmit()
   const count = useRef<HTMLInputElement>(null)
@@ -32,7 +40,7 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
   const [repeat, setRepeat] = useState(false)
   // Categoria: a escolha à mão (null = não tocou) vale mais que a sugestão; esta vale mais que a atual.
   const [picked, setPicked] = useState<string | null>(null)
-  const [description, setDescription] = useState(current?.description ?? '')
+  const [description, setDescription] = useState(current?.description ?? draft?.description ?? '')
   // Só gasto novo é sugerido; a falha ao buscar é silenciosa.
   const suggestions = useFetch<{ key: string; categoryId: string }[]>(
     current ? null : '/api/categories/suggestions',
@@ -48,6 +56,12 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
   const sharers = people.filter(
     (person) => !person.archivedAt || current?.shares.some((s) => s.personId === person.id),
   )
+
+  // O cartão vem como foi dito: nome ou apelido.
+  const said = draft?.card && plain(draft.card)
+  const draftCard = said
+    ? options.find((card) => [card.name, ...card.aliases].some((name) => plain(name) === said))
+    : undefined
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -101,7 +115,11 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
           inputMode="decimal"
           autoComplete="off"
           placeholder="0,00"
-          defaultValue={current && centsToInput(current.totalCents)}
+          defaultValue={
+            current
+              ? centsToInput(current.totalCents)
+              : draft?.amountCents && centsToInput(draft.amountCents)
+          }
           required
         />
       </label>
@@ -110,7 +128,7 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
         <input
           name="description"
           maxLength={120}
-          defaultValue={current?.description}
+          defaultValue={current?.description ?? draft?.description}
           onChange={(event) => setDescription(event.target.value)}
           required
         />
@@ -122,7 +140,7 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
       />
       <label>
         Cartão
-        <select name="cardId" defaultValue={current?.cardId} required>
+        <select name="cardId" defaultValue={current?.cardId ?? draftCard?.id} required>
           {options.map((card) => (
             <option key={card.id} value={card.id}>
               {card.name}
@@ -145,7 +163,7 @@ export function ExpenseForm({ cards, people, expense, rule, onSaved, onCancel }:
         <input
           name="purchaseDate"
           type="date"
-          defaultValue={rule?.nextDate ?? expense?.purchaseDate ?? todayLocal()}
+          defaultValue={rule?.nextDate ?? expense?.purchaseDate ?? draft?.date ?? todayLocal()}
           required
         />
       </label>

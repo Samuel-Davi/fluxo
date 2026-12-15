@@ -5,7 +5,7 @@ import { isUniqueViolation } from '../../../core/db/errors.js'
 import { AppError } from '../../../core/errors/app-error.js'
 import { latestCategories, type Classifiable } from '../domain/classification.js'
 import { notFound, ownedAccount } from '../refs.js'
-import { audit, inUserTransaction, toDateText } from '../write.js'
+import { audit, inUserTransaction, toDateText, type Tx } from '../write.js'
 
 const DEFAULT_CATEGORIES = [
   'Transporte',
@@ -139,7 +139,7 @@ export async function renameCategory(
 }
 
 /** Categoria sugerida por descrição, pela compra mais recente de cada uma. */
-export async function categorySuggestions(prisma: PrismaClient, userId: string) {
+export async function categorySuggestions(prisma: Tx | PrismaClient, userId: string) {
   const rows = await prisma.transaction.findMany({
     where: { userId, kind: 'CARD_EXPENSE', deletedAt: null, category: { kind: 'EXPENSE' } },
     select: {
