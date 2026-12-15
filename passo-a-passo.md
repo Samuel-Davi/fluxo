@@ -21,10 +21,10 @@ Antes (até 01/12/2026): fases da IA paga dentro da API. A ordem mudou com os AD
 
 ## Fase 1 — Login, cartões e pessoas
 
-- [ ] **0.6 CC + VOCÊ — Login e segurança básica.** CC: login por e-mail e senha com JWT e sessão deslizante (ADRs 0004 e 0006), hook de autenticação, refresh token em cookie `httpOnly`, `Secure` e `SameSite=Strict`, proteção contra CSRF nas rotas que leem o cookie (`SameSite` e conferência de `Origin`), CORS com credenciais e lista explícita de origens só para origens diferentes da web (no esqueleto, mesma origem por proxy), rate limit, helmet. VOCÊ: escreve o teste "rota protegida devolve 401 sem token". _Pronto:_ teste verde.
-- [ ] **0.7 CC + VOCÊ — CI e CD.** CC: workflow do GitHub Actions com install, lint, typecheck, test e build, usando Postgres como service, e deploy automático da API e da web quando a `main` passa (ADR 0005). Validar o repasse do `Set-Cookie` pelo rewrite com a API publicada, antes do fluxo de login (ADR 0006). VOCÊ: quebra um teste de propósito e confirma que o pipeline fica vermelho e não publica. _Pronto:_ badge no README e deploy disparado por merge.
-- [ ] **1.5 CC — Cartões e pessoas.** CRUD de Card e Person + seed fictício (BB, Nubank; "Eu", "Ana").
-- [ ] **3.2 CC ou VOCÊ — Deploy rápido** em Render + Neon (ADR 0009): da API. _Pronto:_ login pela URL pública da API. O repasse `/api/*` pela web (ADR 0006) é validado na Fase 2.
+- [x] **0.6 CC + VOCÊ — Login e segurança básica.** CC: login por e-mail e senha com JWT e sessão deslizante (ADRs 0004 e 0006), hook de autenticação, refresh token em cookie `httpOnly`, `Secure` e `SameSite=Strict`, proteção contra CSRF nas rotas que leem o cookie (`SameSite` e conferência de `Origin`), CORS com credenciais e lista explícita de origens só para origens diferentes da web (no esqueleto, mesma origem por proxy), rate limit, helmet. VOCÊ: escreve o teste "rota protegida devolve 401 sem token". _Pronto:_ teste verde. _Evidência:_ commits `9f2edd1` e `0f6be8d`; teste de 401 em `apps/api/src/core/auth/auth.routes.test.ts`; PR #2.
+- [x] **0.7 CC + VOCÊ — CI e CD.** CC: workflow do GitHub Actions com install, lint, typecheck, test e build, usando Postgres como service, e deploy automático da API e da web quando a `main` passa (ADR 0005). Validar o repasse do `Set-Cookie` pelo rewrite com a API publicada, antes do fluxo de login (ADR 0006). VOCÊ: quebra um teste de propósito e confirma que o pipeline fica vermelho e não publica. _Pronto:_ badge no README e deploy disparado por merge. _Evidência:_ commits `52da5f2` e `04f0446`; badge no README; deploy da API e da web a cada merge na `main`.
+- [x] **1.5 CC — Cartões e pessoas.** CRUD de Card e Person + seed fictício (BB, Nubank; "Eu", "Ana"). _Evidência:_ commit `ddf6cda`; telas na web no PR #10.
+- [x] **3.2 CC ou VOCÊ — Deploy rápido** em Render + Neon (ADR 0009): da API. _Pronto:_ login pela URL pública da API. O repasse `/api/*` pela web (ADR 0006) é validado na Fase 2. _Evidência:_ commits `3733b2f` e `77af23d`; PRs #3 e #4.
 
 ## Fase 2 — Web instalável
 
@@ -34,22 +34,24 @@ Antes (até 01/12/2026): fases da IA paga dentro da API. A ordem mudou com os AD
 
 ## Fase 3 — Finanças completas (o coração; você escreve)
 
-- [ ] **2.1 VOCÊ — Datas e timezone.** Funções para "hoje" e para converter instante em data de calendário na timezone do usuário. _Pronto:_ teste cobrindo 21h em Manaus (já é o dia seguinte em UTC).
-- [ ] **2.2 VOCÊ — Alocação de fatura.** Função pura `allocateInvoice(purchaseDate, closingDay, dueDay)`. _Pronto:_ testes tabelados com virada de mês, fevereiro, dia 31 e `dueDay <= closingDay`.
-- [ ] **2.3 VOCÊ — Parcelamento.** Divide em N, resto de centavos na 1ª parcela, cada parcela na fatura seguinte. _Pronto:_ a soma das parcelas é sempre igual ao total, em vários casos.
-- [ ] **2.4 VOCÊ — Divisão.** Igual, valor fixo, percentual e "resto para mim". _Pronto:_ a soma das shares é sempre igual à parcela; entrada inválida é rejeitada.
-- [ ] **2.5 VOCÊ — `createCardExpense`.** Orquestra 2.2 a 2.4 dentro de `prisma.$transaction`, criando a fatura sob demanda (upsert por cartão + vencimento). _Pronto:_ um gasto em 10x com divisão cria 10 parcelas, as shares e as faturas certas.
-- [ ] **2.5b VOCÊ — Gastos da Fase 2.** A tela da Fase 2 grava só a `Transaction`, sem parcela nem share (`invoiceId` nulo). Gere a parcela e a share "eu" para os gastos já gravados, com um script único ou migration de dados. _Pronto:_ todo gasto antigo tem 1 parcela e 1 share somando o total, e entra na fatura certa.
-- [ ] **2.6 VOCÊ — Resumo da fatura.** Total, por pessoa, pago e falta. _Pronto:_ teste com um exemplo fictício conferido na mão.
-- [ ] **2.7 VOCÊ — Índices e EXPLAIN.** Script de seed com 10 mil+ transações fictícias; meça o resumo com `EXPLAIN ANALYZE` antes e depois de um índice e registre num ADR. _Pronto:_ números antes/depois documentados.
-- [ ] **2.8 VOCÊ — Quitação e desfazer.** `settle_share` e `undo_last` com `AuditLog`. _Pronto:_ desfazer devolve o estado anterior em teste.
-- [ ] **2.9 CC — Entradas e leituras.** `create_income` e rotas REST de listagem com filtros.
-- [ ] **R1 VOCÊ — Alterar e remover gastos e entradas.** Soft delete com `AuditLog`; alterar valor ou remover gasto com quitação fica bloqueado até desfazer as quitações. _Pronto:_ testes cobrem o bloqueio e o desfazer.
-- [ ] **6.2 VOCÊ — Faturas com filtros** (cartão, fatura, responsável) e totais, como a planilha do Notion fazia. Cuide do estado vindo do servidor (cache, loading, erro) e do carregamento sob demanda das rotas.
+Em 14/12/2026, o código da fase está na `main` (PR #6, depois os PRs #11 a #17). Falta o "Pronto" do story map: conferir a regra de fechamento com três faturas reais (até agora, uma).
+
+- [x] **2.1 VOCÊ — Datas e timezone.** Funções para "hoje" e para converter instante em data de calendário na timezone do usuário. _Pronto:_ teste cobrindo 21h em Manaus (já é o dia seguinte em UTC). _Evidência:_ `apps/api/src/modules/finance/domain/calendar.test.ts`; commit `37757f0`.
+- [x] **2.2 VOCÊ — Alocação de fatura.** Função pura `allocateInvoice(purchaseDate, closingDay, dueDay)`. _Pronto:_ testes tabelados com virada de mês, fevereiro, dia 31 e `dueDay <= closingDay`. _Evidência:_ `allocation.test.ts`; commit `37757f0`. Datas reais por fatura no ADR 0014 (PR #13).
+- [x] **2.3 VOCÊ — Parcelamento.** Divide em N, resto de centavos na 1ª parcela, cada parcela na fatura seguinte. _Pronto:_ a soma das parcelas é sempre igual ao total, em vários casos. _Evidência:_ `installments.test.ts`; commit `37757f0`.
+- [x] **2.4 VOCÊ — Divisão.** Igual, valor fixo, percentual e "resto para mim". _Pronto:_ a soma das shares é sempre igual à parcela; entrada inválida é rejeitada. _Evidência:_ `split.test.ts`; commit `37757f0`.
+- [x] **2.5 VOCÊ — `createCardExpense`.** Orquestra 2.2 a 2.4 dentro de `prisma.$transaction`, criando a fatura sob demanda (upsert por cartão + vencimento). _Pronto:_ um gasto em 10x com divisão cria 10 parcelas, as shares e as faturas certas. _Evidência:_ `installments.routes.test.ts`; commit `5542117`.
+- [x] **2.5b VOCÊ — Gastos da Fase 2.** A tela da Fase 2 grava só a `Transaction`, sem parcela nem share (`invoiceId` nulo). Gere a parcela e a share "eu" para os gastos já gravados, com um script único ou migration de dados. _Pronto:_ todo gasto antigo tem 1 parcela e 1 share somando o total, e entra na fatura certa. _Evidência:_ `apps/api/scripts/backfill.ts` e `backfill.test.ts`; commit `5542117`.
+- [x] **2.6 VOCÊ — Resumo da fatura.** Total, por pessoa, pago e falta. _Pronto:_ teste com um exemplo fictício conferido na mão. _Evidência:_ `summary.test.ts`; commit `37757f0`.
+- [x] **2.7 VOCÊ — Índices e EXPLAIN.** Script de seed com 10 mil+ transações fictícias; meça o resumo com `EXPLAIN ANALYZE` antes e depois de um índice e registre num ADR. _Pronto:_ números antes/depois documentados. _Evidência:_ `apps/api/scripts/seed-volume.ts` e `explain-invoice.ts`; ADR 0013; commit `0dd5d7f`.
+- [x] **2.8 VOCÊ — Quitação e desfazer.** `settle_share` e `undo_last` com `AuditLog`. _Pronto:_ desfazer devolve o estado anterior em teste. _Evidência:_ `undo.routes.test.ts`; commit `5542117`. Remover quitação no PR #15.
+- [x] **2.9 CC — Entradas e leituras.** `create_income` e rotas REST de listagem com filtros. _Evidência:_ `incomes.routes.test.ts` e `expenses.routes.test.ts`; commit `5542117`.
+- [x] **R1 VOCÊ — Alterar e remover gastos e entradas.** Soft delete com `AuditLog`; alterar valor ou remover gasto com quitação fica bloqueado até desfazer as quitações. _Pronto:_ testes cobrem o bloqueio e o desfazer. _Evidência:_ `expenses.routes.test.ts` e `undo.routes.test.ts`; commit `5542117`.
+- [x] **6.2 VOCÊ — Faturas com filtros** (cartão, fatura, responsável) e totais, como a planilha do Notion fazia. Cuide do estado vindo do servidor (cache, loading, erro) e do carregamento sob demanda das rotas. _Evidência:_ `apps/web/src/invoices/InvoicesPage.test.tsx`; commit `b96e4e3`; PR #6.
 
 ### Vitrine v1
 
-- [ ] **3.5 VOCÊ — Vitrine.** README com diagrama de arquitetura, vídeo ou GIF, como rodar com um comando, decisões e limitações; capturas com dados fictícios; repositório fixado no GitHub.
+- [ ] **3.5 VOCÊ — Vitrine.** README com diagrama de arquitetura, vídeo ou GIF, como rodar com um comando, decisões e limitações; capturas com dados fictícios; repositório fixado no GitHub. _Feito no PR #9:_ README com diagrama, capturas fictícias e subida com `node scripts/subir.js`. _Falta:_ o vídeo ou GIF e fixar o repositório.
 - [ ] **3.6 VOCÊ — Currículo, LinkedIn e Gupy.** Atualize só com o que existe e rodou. **Marco: já dá para aplicar a vagas com este projeto.**
 
 ## Fase 4 — Comandos por regras (sem IA na nuvem, ADR 0007)
@@ -102,7 +104,7 @@ Antes (até 01/12/2026): fases da IA paga dentro da API. A ordem mudou com os AD
 ### Migração do Notion e recorrência
 
 - [ ] **7.1 VOCÊ — Importador do CSV do Notion** (script fora do git; o CSV nunca é commitado). Cada linha antiga é uma parcela: importe como "parcela X de N" e gere as restantes.
-- [ ] **7.2 VOCÊ — Gastos "Constante".** `RecurringRule` com geração mensal. _Pronto:_ testes cobrindo virada de mês e regra encerrada.
+- [x] **7.2 VOCÊ — Gastos "Constante".** `RecurringRule` com geração mensal. _Pronto:_ testes cobrindo virada de mês e regra encerrada. _Evidência:_ `recurrence.test.ts` e `recurring.routes.test.ts`; PRs #11 e #14. Adiantado para antes da Fase 4.
 - [ ] **7.3 CC — Relatórios e exportações simples.**
 
 ### Controle do celular (opcional, depois da busca por vaga)
