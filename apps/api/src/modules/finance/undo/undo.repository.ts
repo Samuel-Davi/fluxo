@@ -1,6 +1,10 @@
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
-import { revertAdvance, revertDestination } from '../invoices/advances.repository.js'
+import {
+  applyDestination,
+  revertAdvance,
+  revertDestination,
+} from '../invoices/advances.repository.js'
 import { syncDueDates } from '../invoices/dates.repository.js'
 import { revertSavings } from '../savings/parts.repository.js'
 import { restoreSnapshot, type Snapshot } from '../transactions/snapshot.js'
@@ -106,10 +110,17 @@ async function revert(
         amountCents: number
         paidOn: string
         note: string | null
+        destination?: 'FLOAT' | 'ADVANCE' | 'NONE'
+        boxId?: string
       }
-      await tx.settlement.create({
-        data: { ...before, id: entityId, paidOn: toDate(before.paidOn) },
+      const { destination, boxId, ...data } = before
+      const settlement = await tx.settlement.create({
+        data: { ...data, id: entityId, paidOn: toDate(before.paidOn) },
       })
+      // O float ou o adiantamento que a remoção tirou volta junto (fatura paga: só quitação).
+      if (destination && destination !== 'NONE') {
+        await applyDestination(tx, userId, settlement, destination, boxId)
+      }
     }
   } else if (entityType === 'Installment') {
     const before = payload as { invoiceId: string | null; dueDate: string }

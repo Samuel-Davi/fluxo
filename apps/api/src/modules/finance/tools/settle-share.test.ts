@@ -132,9 +132,10 @@ describe('settle_share', () => {
   })
 
   describe('destino', () => {
-    const box = async (name: string) => {
+    // A caixinha leva o nome da conta nos textos: caixinha e conta têm nomes diferentes.
+    const box = async (name: string, account = 'Conta Banco') => {
       const accountId = (
-        await ctx.me.call<{ id: string }>('POST', '/api/accounts', { name: 'Conta Fictícia' })
+        await ctx.me.call<{ id: string }>('POST', '/api/accounts', { name: account })
       ).body.id
       return (
         await ctx.me.call<{ id: string }>('POST', '/api/savings', {
@@ -150,7 +151,7 @@ describe('settle_share', () => {
       )
 
     it('com caixinha, o padrão é guardar no float da fatura', async () => {
-      const boxId = await box('Conta Banco')
+      const boxId = await box('Caixinha Roxa')
       await owes(4000)
 
       const proposed = await call({ person: 'ana' })
@@ -162,6 +163,16 @@ describe('settle_share', () => {
       expect(await parts()).toEqual([4000])
       const saved = await ctx.app.prisma.savingsBox.findUniqueOrThrow({ where: { id: boxId } })
       expect(saved.amountCents).toBe(14_000)
+    })
+
+    it('fatura já paga: o resumo não promete float', async () => {
+      await box('Caixinha Roxa')
+      await owes(4000)
+      const [invoice] = (await ctx.me.call<{ id: string }[]>('GET', '/api/invoices')).body
+      await ctx.me.call('POST', `/api/invoices/${invoice!.id}/pay`, {})
+      expect((await call({ person: 'ana' })).message).toBe(
+        'Registrar R$ 40,00 pagos por Ana, em 1 compra. Não fica nada em aberto. Confirma?',
+      )
     })
 
     it('sem caixinha, o resumo não fala de destino e só quita', async () => {
@@ -176,7 +187,7 @@ describe('settle_share', () => {
     })
 
     it('adiantar a fatura e só quitar são pedidos nos argumentos', async () => {
-      await box('Conta Banco')
+      await box('Caixinha Roxa')
       await owes(4000)
       const advance = await call({ person: 'ana', destination: 'ADVANCE' })
       expect(advance.message).toContain('Não fica nada em aberto. Adiantar a fatura. Confirma?')
@@ -189,7 +200,7 @@ describe('settle_share', () => {
     })
 
     it('um pagamento em duas faturas soma o float de cada uma; desfazer tira os dois', async () => {
-      await box('Conta Banco')
+      await box('Caixinha Roxa')
       const other = await ctx.me.card('Banco Fictício', 3, 12)
       await owes(4000)
       await owes(2500, '2020-03-10', { cardId: other })

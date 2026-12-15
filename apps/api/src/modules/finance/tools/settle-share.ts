@@ -115,8 +115,14 @@ async function floatBoxNames(tx: Tx, userId: string, payments: Payment[], defaul
         select: {
           invoice: {
             select: {
+              paidAt: true,
               floatPart: {
-                select: { archivedAt: true, box: { select: { name: true, archivedAt: true } } },
+                select: {
+                  archivedAt: true,
+                  box: {
+                    select: { name: true, archivedAt: true, account: { select: { name: true } } },
+                  },
+                },
               },
             },
           },
@@ -127,13 +133,20 @@ async function floatBoxNames(tx: Tx, userId: string, payments: Payment[], defaul
   const names = new Set<string>()
   let usesDefault = false
   for (const { installment } of shares) {
-    const part = installment.invoice?.floatPart
-    if (part && !part.archivedAt && !part.box.archivedAt) names.add(part.box.name)
-    else usesDefault = true
+    const invoice = installment.invoice
+    // Fatura paga (ou sem fatura) não guarda float: não entra na frase.
+    if (!invoice || invoice.paidAt) continue
+    const part = invoice.floatPart
+    if (part && !part.archivedAt && !part.box.archivedAt) {
+      names.add(part.box.account?.name ?? part.box.name)
+    } else usesDefault = true
   }
   if (usesDefault) {
-    const box = await tx.savingsBox.findFirstOrThrow({ where: { id: defaultId, userId } })
-    names.add(box.name)
+    const box = await tx.savingsBox.findFirstOrThrow({
+      where: { id: defaultId, userId },
+      include: { account: { select: { name: true } } },
+    })
+    names.add(box.account?.name ?? box.name)
   }
   return [...names].join(' e ')
 }
@@ -176,10 +189,9 @@ export const settleShareTool: WriteTool<Args, Payload> = {
     const count = payments.length === 1 ? '1 compra' : `${payments.length} compras`
     const left =
       owed === amount ? 'Não fica nada em aberto.' : `Ficam faltando ${brl(owed - amount)}.`
+    const names = fallback ? await floatBoxNames(tx, userId, payments, fallback.id) : ''
     const goes = {
-      FLOAT: fallback
-        ? ` Guardar no float da fatura (caixinha ${await floatBoxNames(tx, userId, payments, fallback.id)}).`
-        : '',
+      FLOAT: names ? ` Guardar no float da fatura (caixinha ${names}).` : '',
       ADVANCE: ' Adiantar a fatura.',
       NONE: '',
     }[destination]

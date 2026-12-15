@@ -352,6 +352,21 @@ export function removeSettlement(prisma: PrismaClient, userId: string, id: strin
       where: { id, share: { installment: { transaction: { userId, deletedAt: null } } } },
     })
     if (!settlement) throw notFound('Quitação não encontrada.')
+    // O destino e a caixinha ficam no registro: desfazer a remoção os coloca de volta.
+    const { destination } = settlement
+    const boxId =
+      destination === 'FLOAT'
+        ? (
+            await tx.savingsPart.findFirst({
+              where: {
+                invoice: {
+                  installments: { some: { shares: { some: { id: settlement.shareId } } } },
+                },
+              },
+              select: { boxId: true },
+            })
+          )?.boxId
+        : undefined
     await revertDestination(tx, userId, id)
     await tx.settlement.delete({ where: { id } })
     const { shareId, amountCents, paidOn, note } = settlement
@@ -359,7 +374,7 @@ export function removeSettlement(prisma: PrismaClient, userId: string, id: strin
       entityType: 'Settlement',
       entityId: id,
       action: 'delete',
-      payload: { shareId, amountCents, paidOn: toDateText(paidOn), note },
+      payload: { shareId, amountCents, paidOn: toDateText(paidOn), note, destination, boxId },
     })
   })
 }

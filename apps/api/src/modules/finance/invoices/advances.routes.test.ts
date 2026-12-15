@@ -250,6 +250,28 @@ describe('adiantamentos e destino da quitação', () => {
     expect(await ctx.app.prisma.settlement.count()).toBe(0)
   })
 
+  it('desfazer a remoção de uma quitação FLOAT devolve a parte e o saldo', async () => {
+    const { id, box, share } = await setup()
+    const reply = await settle(share, 4000, { destination: 'FLOAT', boxId: box.id })
+    await ctx.me.call('DELETE', `/api/settlements/${reply.body.id}`)
+    expect(await balance(box.id)).toBe(10_000)
+    expect((await undo()).body).toMatchObject({ entityType: 'Settlement', action: 'delete' })
+    expect(await balance(box.id)).toBe(14_000)
+    expect(await detail(id)).toMatchObject({ savedCents: 4000, toSaveCents: 6000 })
+    expect((await detail(id)).floatPart!.amountCents).toBe(4000)
+  })
+
+  it('desfazer a remoção de uma quitação ADVANCE recria o adiantamento', async () => {
+    const { id, share } = await setup()
+    const reply = await settle(share, 4000, { destination: 'ADVANCE' })
+    await ctx.me.call('DELETE', `/api/settlements/${reply.body.id}`)
+    expect((await detail(id)).advances).toEqual([])
+    await undo()
+    expect((await detail(id)).advances).toMatchObject([
+      { amountCents: 4000, settlementId: reply.body.id },
+    ])
+  })
+
   it('outro usuário: 404 em adiantar, remover e quitar com caixinha dele', async () => {
     const { id, box, share } = await setup()
     const added = await advance(id, { amountCents: 100, from: 'OTHER' })
