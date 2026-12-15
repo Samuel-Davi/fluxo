@@ -36,6 +36,7 @@ export function SettleForm({
   const [chosen, setChosen] = useState<SettlementDestination | null>(null)
   // Sem caixinha para guardar, o padrão é só quitar.
   const destination = chosen ?? (canFloat ? 'FLOAT' : 'NONE')
+  const loading = asks && savings.data === undefined && savings.error === ''
   const needsBox = destination === 'FLOAT' && invoice.floatPart === null
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -91,7 +92,8 @@ export function SettleForm({
           {needsBox && (
             <label>
               Caixinha
-              <select name="boxId" defaultValue={boxes[0]?.id}>
+              <select name="boxId" defaultValue="">
+                <option value="">Padrão (última usada)</option>
                 {boxes.map((box) => (
                   <option key={box.id} value={box.id}>
                     {box.accountName ?? box.name}
@@ -121,7 +123,7 @@ export function SettleForm({
         </fieldset>
       )}
       {error && <p role="alert">{error}</p>}
-      <button type="submit" disabled={sending}>
+      <button type="submit" disabled={sending || loading}>
         Confirmar quitação
       </button>
       <button type="button" onClick={onCancel}>

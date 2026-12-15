@@ -266,12 +266,51 @@ describe('faturas', () => {
     await waitFor(() =>
       expect(item.getByLabelText<HTMLInputElement>('Guardar no float').checked).toBe(true),
     )
-    expect(item.getByLabelText<HTMLSelectElement>('Caixinha').value).toBe('b1')
+    expect(item.getByLabelText<HTMLSelectElement>('Caixinha').value).toBe('')
     await user.click(item.getByRole('button', { name: 'Confirmar quitação' }))
 
     expect(await screen.findByRole('button', { name: 'Desfazer' })).toBeDefined()
-    expect(writes[0]?.body).toMatchObject({ amountCents: 1000, destination: 'FLOAT', boxId: 'b1' })
+    expect(writes[0]?.body).toMatchObject({ amountCents: 1000, destination: 'FLOAT' })
+    expect(writes[0]?.body).not.toHaveProperty('boxId')
     expect(writes[0]?.body).toHaveProperty('paidOn')
+  })
+
+  it('escolher uma caixinha envia o boxId dela', async () => {
+    const { writes } = openApp('/faturas', {
+      ...routes,
+      'GET /api/savings': {
+        status: 200,
+        body: {
+          totalCents: 0,
+          byAccount: [],
+          boxes: [{ id: 'b1', name: 'Roxa', accountName: 'PicPay', parts: [] }],
+        },
+      },
+      'POST /api/shares/s2/settlements': { status: 201, body: {} },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Quitar parte de Ana' }))
+    const item = within(expenseItem())
+    await waitFor(() =>
+      expect(item.getByLabelText<HTMLInputElement>('Guardar no float').checked).toBe(true),
+    )
+    await user.selectOptions(item.getByLabelText('Caixinha'), 'b1')
+    await user.click(item.getByRole('button', { name: 'Confirmar quitação' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]?.body).toMatchObject({ destination: 'FLOAT', boxId: 'b1' })
+  })
+
+  it('não deixa confirmar enquanto as caixinhas carregam', async () => {
+    openApp('/faturas', {
+      ...routes,
+      'GET /api/savings': () => new Promise(() => {}),
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Quitar parte de Ana' }))
+    const item = within(expenseItem())
+    expect(
+      item.getByRole<HTMLButtonElement>('button', { name: 'Confirmar quitação' }).disabled,
+    ).toBe(true)
   })
 
   it('quita adiantando a fatura', async () => {

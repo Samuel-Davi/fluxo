@@ -88,6 +88,34 @@ describe('cofrinho da fatura', () => {
     expect(writes[1]!.body).toMatchObject({ from: 'OTHER' })
   })
 
+  it('o valor padrão do adiantamento não passa do que a fatura ainda pede', async () => {
+    const user = userEvent.setup()
+    openApp('/faturas', {
+      ...routes({ advancedCents: 50_000 }, { ...part, amountCents: 100_000 }),
+      'GET /api/savings': savings(),
+    })
+    const float = await panel()
+    await user.click(await within(float).findByRole('button', { name: 'Adiantar' }))
+    expect(within(float).getByLabelText<HTMLInputElement>('Valor (R$)').value).toBe('700,00')
+  })
+
+  it('não adianta do float mais do que a parte tem', async () => {
+    const user = userEvent.setup()
+    const { writes } = openApp('/faturas', {
+      ...routes({}, part),
+      'GET /api/savings': savings(),
+      'POST /api/invoices/f1/advances': { status: 201, body: {} },
+    })
+    const float = await panel()
+    await user.click(await within(float).findByRole('button', { name: 'Adiantar' }))
+    const amount = within(float).getByLabelText('Valor (R$)')
+    await user.clear(amount)
+    await user.type(amount, '300,00')
+    await user.click(within(float).getByRole('button', { name: 'Confirmar' }))
+    expect((await within(float).findByRole('alert')).textContent).toContain('250,00')
+    expect(writes).toHaveLength(0)
+  })
+
   it('sem float, adianta só de outro dinheiro', async () => {
     const user = userEvent.setup()
     openApp('/faturas', { ...routes(), 'GET /api/savings': savings() })
@@ -260,6 +288,7 @@ describe('cofrinho da fatura', () => {
     expect(float.textContent).toContain('6,40')
     expect(within(float).queryByRole('button', { name: 'Atualizar float' })).toBeNull()
     expect(within(float).queryByRole('button', { name: 'Paguei a fatura' })).toBeNull()
+    expect(within(float).queryByRole('button', { name: 'Adiantar' })).toBeNull()
   })
 
   it('o Início mostra o cofrinho da fatura atual', async () => {

@@ -16,12 +16,18 @@ export function AdvanceForm({ invoice, onDone, onCancel }: Props) {
   const { sending, error, run } = useSubmit()
   const part = invoice.floatPart
   const hasFloat = part !== null && part.amountCents > 0
+  // O padrão não passa do que a fatura ainda pede (total menos o já adiantado).
+  const stillOwed = Math.max(0, invoice.totalCents - invoice.advancedCents)
+  const suggested = hasFloat ? Math.min(part.amountCents, stillOwed) : invoice.toSaveCents
   const [from, setFrom] = useState<'FLOAT' | 'OTHER'>(hasFloat ? 'FLOAT' : 'OTHER')
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     void run(async () => {
+      const amountCents = requireCents(data.get('amount'))
+      if (from === 'FLOAT' && part && amountCents > part.amountCents)
+        throw new Error(`O valor passa do que está na parte de float (${money(part.amountCents)}).`)
       const body = {
         amountCents: requireCents(data.get('amount')),
         paidOn: data.get('paidOn'),
@@ -43,7 +49,7 @@ export function AdvanceForm({ invoice, onDone, onCancel }: Props) {
           name="amount"
           inputMode="decimal"
           autoComplete="off"
-          defaultValue={centsToInput(hasFloat ? part.amountCents : invoice.toSaveCents)}
+          defaultValue={centsToInput(suggested)}
           required
         />
       </label>
