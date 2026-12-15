@@ -183,11 +183,12 @@ describe('float: cofrinho e pagamento da fatura', () => {
     await ctx.me.call('POST', `/api/parts/${part.id}/archive`)
     expect(await detail(id)).toMatchObject({ savedCents: 0, floatPart: null })
 
-    // Arquivada, ela não estava no saldo: voltar com 3.000 soma 3.000.
+    // Arquivada à mão, os 2.500 continuaram no saldo (no não separado): voltar com 3.000 soma só
+    // a diferença, 500, sem contar o mesmo dinheiro duas vezes.
     const before = await balanceOf(box.id)
     const reply = await save(id, box.id, 3000)
     expect(reply.body.floatPart).toMatchObject({ id: part.id, amountCents: 3000 })
-    expect(await balanceOf(box.id)).toBe(before + 3000)
+    expect(await balanceOf(box.id)).toBe(before + 500)
     expect(await ctx.app.prisma.savingsPart.count()).toBe(1)
   })
 

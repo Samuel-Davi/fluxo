@@ -55,8 +55,9 @@ export function updateInvoiceFloat(
       return getInvoice(tx as PrismaClient, userId, invoiceId)
     }
 
-    // O que a parte valia no saldo: arquivada (ela ou a caixinha), já não valia nada.
-    const counted = existing.archivedAt || existing.box.archivedAt ? 0 : existing.amountCents
+    // O que a parte valia no saldo. Arquivada à mão, o valor continuou lá (no não separado); paga,
+    // ela foi zerada; numa caixinha arquivada, já não vale nada.
+    const counted = existing.box.archivedAt ? 0 : existing.amountCents
     const sameBox = existing.boxId === target.id
     const boxes = [boxSnapshot(target)]
     if (sameBox) {
