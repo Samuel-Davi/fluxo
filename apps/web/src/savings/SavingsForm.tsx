@@ -17,6 +17,8 @@ type Props = {
 export function SavingsForm({ accounts, box, onSaved, onCancel }: Props) {
   const { api } = useAuth()
   const { sending, error, run } = useSubmit()
+  // Cofrinho sem conta, ou numa conta arquivada (fora da lista): a escolha fica em branco.
+  const accountId = accounts.some((a) => a.id === box?.accountId) ? box?.accountId : undefined
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -47,8 +49,8 @@ export function SavingsForm({ accounts, box, onSaved, onCancel }: Props) {
       </label>
       <label>
         Conta
-        <select name="accountId" defaultValue={box?.accountId ?? ''} required>
-          {!box?.accountId && (
+        <select name="accountId" defaultValue={accountId ?? ''} required>
+          {!accountId && (
             <option value="" disabled>
               Escolha a conta
             </option>

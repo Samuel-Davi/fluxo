@@ -40,7 +40,7 @@ describe('migração dos depósitos do float para cofrinhos', () => {
     const card = await prisma.card.create({
       data: { userId: user.id, name: 'BB', closingDay: 10, dueDay: 17 },
     })
-    const invoice = (dueDate: string, status: 'OPEN' | 'PAID') =>
+    const invoice = (dueDate: string, status: 'OPEN' | 'PAID', paidAt?: Date) =>
       prisma.invoice.create({
         data: {
           userId: user.id,
@@ -48,10 +48,11 @@ describe('migração dos depósitos do float para cofrinhos', () => {
           closingDate: new Date('2026-12-10'),
           dueDate: new Date(dueDate),
           status,
+          paidAt: paidAt ?? null,
         },
       })
     const open = await invoice('2026-12-17', 'OPEN')
-    const paid = await invoice('2026-11-17', 'PAID')
+    const paid = await invoice('2026-11-17', 'PAID', new Date('2026-11-17'))
     await invoice('2027-01-17', 'OPEN')
     await prisma.$executeRaw`
       INSERT INTO "FloatDeposit" ("id", "invoiceId", "amountCents", "date") VALUES
@@ -72,5 +73,38 @@ describe('migração dos depósitos do float para cofrinhos', () => {
       invoiceId: open.id,
       archivedAt: null,
     })
+  })
+
+  it('nome de cartão longo é encurtado: o nome do cofrinho cabe em 40', async () => {
+    const user = await createTestUser(prisma, {
+      email: 'longo@example.com',
+      password: 'senha-fake-123',
+    })
+    const card = await prisma.card.create({
+      data: {
+        userId: user.id,
+        name: 'Cartão Platinum Internacional Premium Black',
+        closingDay: 10,
+        dueDay: 17,
+      },
+    })
+    const invoice = await prisma.invoice.create({
+      data: {
+        userId: user.id,
+        cardId: card.id,
+        closingDate: new Date('2026-12-10'),
+        dueDate: new Date('2026-12-17'),
+        status: 'OPEN',
+      },
+    })
+    await prisma.$executeRaw`
+      INSERT INTO "FloatDeposit" ("id", "invoiceId", "amountCents", "date")
+      VALUES (gen_random_uuid()::text, ${invoice.id}, 1000, '2026-12-01')`
+
+    await prisma.$executeRawUnsafe(copySql)
+
+    const [box] = await prisma.savingsBox.findMany()
+    expect(box!.name.length).toBeLessThanOrEqual(40)
+    expect(box!.name).toBe('Float Cartão Platinum Inte · vence 17/12')
   })
 })

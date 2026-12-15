@@ -18,6 +18,13 @@ export function FloatPanel({ invoice, onChanged }: Props) {
   const accounts = useFetch<Account[]>('/api/accounts')
   const { sending, error, run } = useSubmit()
   const [open, setOpen] = useState<'save' | 'pay' | null>(null)
+  // Cofrinho numa conta arquivada (fora da lista): a escolha fica em branco, não na primeira conta.
+  const boxAccountId = invoice.savingsBox?.accountId
+  const accountDefault = !invoice.savingsBox
+    ? accounts.data?.[0]?.id
+    : accounts.data?.some((a) => a.id === boxAccountId)
+      ? boxAccountId!
+      : ''
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -87,11 +94,12 @@ export function FloatPanel({ invoice, onChanged }: Props) {
                 <>
                   <label>
                     Conta
-                    <select
-                      name="accountId"
-                      defaultValue={invoice.savingsBox?.accountId ?? accounts.data?.[0]?.id}
-                      required
-                    >
+                    <select name="accountId" defaultValue={accountDefault} required>
+                      {accountDefault === '' && (
+                        <option value="" disabled>
+                          Escolha a conta
+                        </option>
+                      )}
                       {accounts.data?.map((account) => (
                         <option key={account.id} value={account.id}>
                           {account.name}

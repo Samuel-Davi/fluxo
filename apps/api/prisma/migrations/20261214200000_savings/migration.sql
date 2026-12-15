@@ -37,7 +37,7 @@ INSERT INTO "SavingsBox" ("id", "userId", "name", "accountId", "amountCents", "u
 SELECT
     gen_random_uuid()::text,
     i."userId",
-    'Float ' || c."name" || ' · vence ' || to_char(i."dueDate", 'DD/MM'),
+    'Float ' || rtrim(left(c."name", 20)) || ' · vence ' || to_char(i."dueDate", 'DD/MM'),
     NULL,
     SUM(d."amountCents"),
     MAX(d."date"),
@@ -45,6 +45,6 @@ SELECT
 FROM "FloatDeposit" d
 JOIN "Invoice" i ON i."id" = d."invoiceId"
 JOIN "Card" c ON c."id" = i."cardId"
-WHERE i."status" = 'OPEN'
+WHERE i."paidAt" IS NULL
 GROUP BY i."id", i."userId", c."name", i."dueDate";
 -- copy:end

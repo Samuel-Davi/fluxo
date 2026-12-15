@@ -83,6 +83,21 @@ describe('tela de cofrinhos', () => {
     expect(first.textContent).toContain('usei 200 no mercado')
   })
 
+  it('cofrinho numa conta que não está na lista abre com "Escolha a conta"', async () => {
+    const user = userEvent.setup()
+    const [first, ...rest] = savings.boxes
+    const orphan = { ...first!, accountId: 'arquivada', accountName: 'Antiga' }
+    openApp(
+      '/cofrinhos',
+      routes({
+        'GET /api/savings': { status: 200, body: { ...savings, boxes: [orphan, ...rest] } },
+      }),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Editar Emergência' }))
+    const form = screen.getByRole('form', { name: 'Editar cofrinho' })
+    expect(within(form).getByLabelText<HTMLSelectElement>('Conta').value).toBe('')
+  })
+
   it('cofrinho de fatura mostra o que falta guardar; migrado mostra "sem conta"', async () => {
     openApp('/cofrinhos', routes())
     const float = (await item('Float BB · vence 10/01')).textContent

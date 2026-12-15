@@ -86,6 +86,26 @@ describe('cofrinho da fatura', () => {
     expect(within(float).getByLabelText<HTMLSelectElement>('Conta').value).toBe('a1')
   })
 
+  it('cofrinho numa conta fora da lista abre com "Escolha a conta"', async () => {
+    const user = userEvent.setup()
+    openApp('/faturas', {
+      ...routes(
+        {},
+        {
+          id: 'x1',
+          accountId: 'arquivada',
+          accountName: 'Antiga',
+          amountCents: 25_000,
+          updatedOn: '2999-01-02',
+        },
+      ),
+      'GET /api/accounts': { status: 200, body: accounts },
+    })
+    const float = await panel()
+    await user.click(await within(float).findByRole('button', { name: 'Atualizar cofrinho' }))
+    expect(within(float).getByLabelText<HTMLSelectElement>('Conta').value).toBe('')
+  })
+
   it('sem contas, mostra o link para cadastrar', async () => {
     openApp('/faturas', { ...routes(), 'GET /api/accounts': { status: 200, body: [] } })
     const float = await panel()
