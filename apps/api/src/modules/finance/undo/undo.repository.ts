@@ -22,6 +22,7 @@ type InvoicePayload =
   | {
       settlementIds: string[]
       savingsBox?: { id: string; amountCents: number; updatedOn: string; archivedAt: null }
+      savingsPart?: { id: string; amountCents: number; archivedAt: null }
     }
   | { dates: { closingDate: string; dueDate: string } }
   | { installments: { id: string; invoiceId: string | null; dueDate: string }[] }
@@ -47,7 +48,11 @@ async function revertInvoice(tx: Tx, id: string, before: InvoicePayload) {
       where: { id },
       data: { status: 'OPEN', paidAt: null, yieldCents: null },
     })
-    // E o cofrinho ligado volta com o saldo de antes, fora do arquivo.
+    // E a parte de float e a caixinha voltam com os valores de antes, fora do arquivo.
+    if (before.savingsPart) {
+      const { id: partId, amountCents, archivedAt } = before.savingsPart
+      await tx.savingsPart.update({ where: { id: partId }, data: { amountCents, archivedAt } })
+    }
     if (before.savingsBox) {
       const { id: boxId, amountCents, updatedOn, archivedAt } = before.savingsBox
       await tx.savingsBox.update({

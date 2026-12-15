@@ -15,8 +15,10 @@ async function openInvoice(tx: Tx, userId: string, id: string) {
 }
 
 /**
- * Atualiza o cofrinho da fatura: troca o saldo, a conta e a data. Se não existe, nasce com o nome
- * "Float <cartão> · vence <dd/mm>"; se foi arquivado à mão, volta do arquivo (um só por fatura).
+ * Atualiza a parte de float da fatura: troca o valor da parte, soma a diferença no saldo da
+ * caixinha e troca a conta e a data dela. Se não existe, nasce uma caixinha com uma parte, as duas
+ * com o nome "Float <cartão> · vence <dd/mm>"; se foi arquivada à mão, volta do arquivo.
+ * (Ponte até a Tarefa 2, que troca esta rota por `PUT /api/invoices/:id/float`.)
  */
 export function updateInvoiceSavings(
   prisma: PrismaClient,
@@ -29,28 +31,38 @@ export function updateInvoiceSavings(
     await ownedAccount(tx, userId, input.accountId)
     const data = {
       accountId: input.accountId,
-      amountCents: input.amountCents,
       updatedOn: toDate(input.updatedOn ?? (await today(tx, userId))),
       archivedAt: null,
     }
-    const existing = await tx.savingsBox.findUnique({ where: { invoiceId } })
+    const existing = await tx.savingsPart.findUnique({
+      where: { invoiceId },
+      include: { box: true },
+    })
     if (existing) {
-      await tx.savingsBox.update({ where: { id: existing.id }, data })
+      const { box } = existing
+      const amountCents = Math.max(box.amountCents + input.amountCents - existing.amountCents, 0)
+      await tx.savingsBox.update({ where: { id: box.id }, data: { ...data, amountCents } })
+      await tx.savingsPart.update({
+        where: { id: existing.id },
+        data: { amountCents: input.amountCents, archivedAt: null },
+      })
       await audit(tx, userId, {
         entityType: 'SavingsBox',
-        entityId: existing.id,
+        entityId: box.id,
         action: 'update',
-        payload: boxSnapshot(existing),
+        payload: boxSnapshot(box),
       })
     } else {
       const [, month, day] = invoice.dueDate.split('-')
+      // O nome do cartão é cortado para o todo caber nos 40 caracteres do `nameField`.
+      const name = `Float ${invoice.cardName.slice(0, 20).trimEnd()} · vence ${day}/${month}`
       const box = await tx.savingsBox.create({
         data: {
           ...data,
           userId,
-          invoiceId,
-          // O nome do cartão é cortado para o todo caber nos 40 caracteres do `nameField`.
-          name: `Float ${invoice.cardName.slice(0, 20).trimEnd()} · vence ${day}/${month}`,
+          name,
+          amountCents: input.amountCents,
+          parts: { create: { userId, name, amountCents: input.amountCents, invoiceId } },
         },
       })
       await audit(tx, userId, { entityType: 'SavingsBox', entityId: box.id, action: 'create' })
@@ -85,12 +97,20 @@ export function payInvoice(
       where: { id },
       data: { status: 'PAID', paidAt: paidOn, yieldCents: input.yieldCents ?? null },
     })
-    // O dinheiro saiu: o cofrinho ligado zera e vai para o arquivo.
-    const box = await tx.savingsBox.findFirst({ where: { invoiceId: id, archivedAt: null } })
-    if (box) {
+    // O dinheiro saiu: a parte de float zera e vai para o arquivo, e sai do saldo da caixinha.
+    const part = await tx.savingsPart.findFirst({
+      where: { invoiceId: id, archivedAt: null, box: { archivedAt: null } },
+      include: { box: true },
+    })
+    const box = part?.box
+    if (part && box) {
+      await tx.savingsPart.update({
+        where: { id: part.id },
+        data: { amountCents: 0, archivedAt: new Date() },
+      })
       await tx.savingsBox.update({
         where: { id: box.id },
-        data: { amountCents: 0, updatedOn: paidOn, archivedAt: new Date() },
+        data: { amountCents: Math.max(box.amountCents - part.amountCents, 0), updatedOn: paidOn },
       })
     }
     await audit(tx, userId, {
@@ -99,14 +119,16 @@ export function payInvoice(
       action: 'update',
       payload: {
         settlementIds: settlements.map((s) => s.id),
-        ...(box && {
-          savingsBox: {
-            id: box.id,
-            amountCents: box.amountCents,
-            updatedOn: toDateText(box.updatedOn),
-            archivedAt: null,
-          },
-        }),
+        ...(part &&
+          box && {
+            savingsBox: {
+              id: box.id,
+              amountCents: box.amountCents,
+              updatedOn: toDateText(box.updatedOn),
+              archivedAt: null,
+            },
+            savingsPart: { id: part.id, amountCents: part.amountCents, archivedAt: null },
+          }),
       },
     })
     return getInvoice(tx as PrismaClient, userId, id)

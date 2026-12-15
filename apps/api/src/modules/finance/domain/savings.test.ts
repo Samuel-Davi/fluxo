@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { savingsTotals } from './savings.js'
+import { savingsTotals, unseparatedOf } from './savings.js'
 
 describe('savingsTotals', () => {
   it('lista vazia não tem total nem contas', () => {
@@ -31,5 +31,19 @@ describe('savingsTotals', () => {
         { accountId: 'b', amountCents: 3_000 },
       ]),
     ).toEqual({ totalCents: 3_000, byAccount: [{ accountId: 'b', totalCents: 3_000 }] })
+  })
+})
+
+describe('unseparatedOf', () => {
+  it('é o saldo menos as partes', () => {
+    expect(unseparatedOf(1000, [300, 200])).toBe(500)
+  })
+
+  it('sem partes, é o saldo todo', () => {
+    expect(unseparatedOf(1000, [])).toBe(1000)
+  })
+
+  it('fica negativo quando as partes passam do saldo', () => {
+    expect(unseparatedOf(100, [300])).toBe(-200)
   })
 })

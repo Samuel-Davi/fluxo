@@ -8,7 +8,15 @@ import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.
 
 const include = {
   account: { select: { name: true } },
-  invoice: { select: { id: true, dueDate: true, paidAt: true, card: { select: { name: true } } } },
+  // A parte de float ativa, se houver (Tarefa 2 lista todas as partes).
+  parts: {
+    where: { archivedAt: null, invoiceId: { not: null } },
+    include: {
+      invoice: {
+        select: { id: true, dueDate: true, paidAt: true, card: { select: { name: true } } },
+      },
+    },
+  },
 } satisfies Prisma.SavingsBoxInclude
 
 type BoxRow = Prisma.SavingsBoxGetPayload<{ include: typeof include }>
@@ -47,22 +55,23 @@ export async function revertSavingsBox(
 
 // O float da fatura ligada vem da mesma conta que a lista de faturas faz.
 async function invoiceFloats(prisma: PrismaClient, userId: string, rows: BoxRow[]) {
-  if (!rows.some((row) => row.invoiceId)) return new Map<string, Float>()
+  if (!rows.some((row) => row.parts.length > 0)) return new Map<string, Float>()
   return new Map<string, Float>(
     (await listInvoices(prisma, userId)).map((invoice) => [invoice.id, invoice]),
   )
 }
 
 function toBox(row: BoxRow, floats: Map<string, Float>) {
-  const { invoice } = row
-  // Fatura sem gasto vivo não sai na lista: total zero, o saldo todo é sobra.
+  const [part] = row.parts
+  const invoice = part?.invoice ?? null
+  // Fatura sem gasto vivo não sai na lista: total zero, a parte toda é sobra.
   const float =
     invoice &&
     (floats.get(invoice.id) ??
       floatOf({
         totalCents: 0,
-        settledCents: 0,
-        boxCents: row.amountCents,
+        advancedCents: 0,
+        partCents: part!.amountCents,
         paid: invoice.paidAt !== null,
       }))
   return {

@@ -12,7 +12,8 @@ const live = { transaction: { deletedAt: null } } satisfies Prisma.InstallmentWh
 
 const include = {
   card: { select: { name: true } },
-  savings: { include: { account: { select: { name: true } } } },
+  floatPart: { include: { box: { include: { account: { select: { name: true } } } } } },
+  advances: { select: { amountCents: true } },
   installments: {
     where: live,
     orderBy: [
@@ -51,19 +52,15 @@ const findInvoices = (prisma: PrismaClient, userId: string, where: object) =>
     include,
   })
 
-// O que a tela precisa saber do cofrinho; `totals` é sempre o da fatura inteira.
+// O que a tela precisa saber do cofrinho: parte de float mais adiantamentos, contra o total
+// da fatura inteira.
 function floatFieldsOf(
   invoice: { paidAt: Date | null; yieldCents: number | null },
-  totals: { totalCents: number; paidCents: number },
-  boxCents: number,
+  totalCents: number,
+  saved: { advancedCents: number; partCents: number },
 ) {
   return {
-    ...floatOf({
-      totalCents: totals.totalCents,
-      settledCents: totals.paidCents,
-      boxCents,
-      paid: invoice.paidAt !== null,
-    }),
+    ...floatOf({ totalCents, ...saved, paid: invoice.paidAt !== null }),
     paidOn: invoice.paidAt && toDateText(invoice.paidAt),
     yieldCents: invoice.yieldCents,
   }
@@ -72,8 +69,11 @@ function floatFieldsOf(
 type InvoiceRow = Awaited<ReturnType<typeof findInvoices>>[number]
 
 function toInvoice(row: InvoiceRow, personId?: string) {
-  // Cofrinho arquivado à mão não conta: a fatura volta a mostrar só as quitações.
-  const box = row.savings && !row.savings.archivedAt ? row.savings : null
+  // Parte (ou caixinha) arquivada à mão não conta: sobram só os adiantamentos.
+  const part =
+    row.floatPart && !row.floatPart.archivedAt && !row.floatPart.box.archivedAt
+      ? row.floatPart
+      : null
   const items = row.installments.map((i) => ({
     installmentId: i.id,
     expenseId: i.transactionId,
@@ -127,13 +127,17 @@ function toInvoice(row: InvoiceRow, personId?: string) {
     missingCents,
     people,
     items: filtered,
-    ...floatFieldsOf(row, all, box?.amountCents ?? 0),
-    savingsBox: box && {
-      id: box.id,
-      accountId: box.accountId,
-      accountName: box.account?.name ?? null,
-      amountCents: box.amountCents,
-      updatedOn: toDateText(box.updatedOn),
+    ...floatFieldsOf(row, all.totalCents, {
+      advancedCents: paidOf(row.advances),
+      partCents: part?.amountCents ?? 0,
+    }),
+    // Tarefa 2 troca por `floatPart`; até lá, a caixinha da parte com o valor da parte.
+    savingsBox: part && {
+      id: part.box.id,
+      accountId: part.box.accountId,
+      accountName: part.box.account?.name ?? null,
+      amountCents: part.amountCents,
+      updatedOn: toDateText(part.box.updatedOn),
     },
   }
 }
@@ -154,13 +158,22 @@ export async function listInvoices(prisma: Tx | PrismaClient, userId: string, ca
       card: { select: { name: true } },
     },
   })
-  const boxes = new Map(
+  const parts = new Map(
     (
-      await prisma.savingsBox.findMany({
-        where: { userId, archivedAt: null, invoiceId: { not: null } },
+      await prisma.savingsPart.findMany({
+        where: { userId, archivedAt: null, box: { archivedAt: null }, invoiceId: { not: null } },
         select: { invoiceId: true, amountCents: true },
       })
-    ).map((box) => [box.invoiceId!, box.amountCents]),
+    ).map((part) => [part.invoiceId!, part.amountCents]),
+  )
+  const advances = new Map(
+    (
+      await prisma.invoiceAdvance.groupBy({
+        by: ['invoiceId'],
+        where: { userId },
+        _sum: { amountCents: true },
+      })
+    ).map((row) => [row.invoiceId, row._sum.amountCents ?? 0]),
   )
   // Uma linha por (fatura, pessoa). As quitações são somadas antes, para não repetir a parte.
   const rows = await prisma.$queryRaw<
@@ -200,11 +213,10 @@ export async function listInvoices(prisma: Tx | PrismaClient, userId: string, ca
       totalCents,
       paidCents,
       missingCents,
-      ...floatFieldsOf(
-        { paidAt, yieldCents },
-        { totalCents, paidCents },
-        boxes.get(invoice.id) ?? 0,
-      ),
+      ...floatFieldsOf({ paidAt, yieldCents }, totalCents, {
+        advancedCents: advances.get(invoice.id) ?? 0,
+        partCents: parts.get(invoice.id) ?? 0,
+      }),
     }
   })
 }
