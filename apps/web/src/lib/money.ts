@@ -26,3 +26,9 @@ export function requireCents(value: FormDataEntryValue | null): number {
   if (cents === null) throw new Error('Informe um valor válido, como 10,98.')
   return cents
 }
+
+// Saldo de cofrinho: como o valor obrigatório, mas zero é aceito (cofrinho vazio continua na lista).
+export function requireBalance(value: FormDataEntryValue | null): number {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return /^0+([.,]0{1,2})?$/.test(text) ? 0 : requireCents(value)
+}

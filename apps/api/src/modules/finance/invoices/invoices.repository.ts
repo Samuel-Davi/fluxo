@@ -12,7 +12,7 @@ const live = { transaction: { deletedAt: null } } satisfies Prisma.InstallmentWh
 
 const include = {
   card: { select: { name: true } },
-  deposits: { orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] },
+  savings: { include: { account: { select: { name: true } } } },
   installments: {
     where: live,
     orderBy: [
@@ -55,13 +55,13 @@ const findInvoices = (prisma: PrismaClient, userId: string, where: object) =>
 function floatFieldsOf(
   invoice: { paidAt: Date | null; yieldCents: number | null },
   totals: { totalCents: number; paidCents: number },
-  depositedCents: number,
+  boxCents: number,
 ) {
   return {
     ...floatOf({
       totalCents: totals.totalCents,
       settledCents: totals.paidCents,
-      depositedCents,
+      boxCents,
       paid: invoice.paidAt !== null,
     }),
     paidOn: invoice.paidAt && toDateText(invoice.paidAt),
@@ -69,12 +69,11 @@ function floatFieldsOf(
   }
 }
 
-const sumCents = (rows: { amountCents: number }[]) =>
-  rows.reduce((total, row) => total + row.amountCents, 0)
-
 type InvoiceRow = Awaited<ReturnType<typeof findInvoices>>[number]
 
 function toInvoice(row: InvoiceRow, personId?: string) {
+  // Cofrinho arquivado à mão não conta: a fatura volta a mostrar só as quitações.
+  const box = row.savings && !row.savings.archivedAt ? row.savings : null
   const items = row.installments.map((i) => ({
     installmentId: i.id,
     expenseId: i.transactionId,
@@ -128,12 +127,14 @@ function toInvoice(row: InvoiceRow, personId?: string) {
     missingCents,
     people,
     items: filtered,
-    ...floatFieldsOf(row, all, sumCents(row.deposits)),
-    deposits: row.deposits.map((d) => ({
-      id: d.id,
-      amountCents: d.amountCents,
-      date: toDateText(d.date),
-    })),
+    ...floatFieldsOf(row, all, box?.amountCents ?? 0),
+    savingsBox: box && {
+      id: box.id,
+      accountId: box.accountId,
+      accountName: box.account?.name ?? null,
+      amountCents: box.amountCents,
+      updatedOn: toDateText(box.updatedOn),
+    },
   }
 }
 
@@ -153,14 +154,13 @@ export async function listInvoices(prisma: Tx | PrismaClient, userId: string, ca
       card: { select: { name: true } },
     },
   })
-  const deposited = new Map(
+  const boxes = new Map(
     (
-      await prisma.floatDeposit.groupBy({
-        by: ['invoiceId'],
-        where: { invoice: { userId, ...(cardId && { cardId }) } },
-        _sum: { amountCents: true },
+      await prisma.savingsBox.findMany({
+        where: { userId, archivedAt: null, invoiceId: { not: null } },
+        select: { invoiceId: true, amountCents: true },
       })
-    ).map((row) => [row.invoiceId, row._sum.amountCents!]),
+    ).map((box) => [box.invoiceId!, box.amountCents]),
   )
   // Uma linha por (fatura, pessoa). As quitações são somadas antes, para não repetir a parte.
   const rows = await prisma.$queryRaw<
@@ -203,7 +203,7 @@ export async function listInvoices(prisma: Tx | PrismaClient, userId: string, ca
       ...floatFieldsOf(
         { paidAt, yieldCents },
         { totalCents, paidCents },
-        deposited.get(invoice.id) ?? 0,
+        boxes.get(invoice.id) ?? 0,
       ),
     }
   })

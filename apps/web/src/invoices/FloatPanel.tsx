@@ -1,21 +1,30 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { useAuth } from '../auth/AuthContext.js'
 import { send } from '../lib/api.js'
 import { formatDate, todayLocal } from '../lib/date.js'
-import { centsToInput, requireCents } from '../lib/money.js'
-import type { InvoiceDetail } from '../lib/types.js'
+import { centsToInput, requireBalance, requireCents } from '../lib/money.js'
+import type { Account, InvoiceDetail } from '../lib/types.js'
+import { useFetch } from '../lib/useFetch.js'
 import { useSubmit } from '../lib/useSubmit.js'
 import { useMoney } from '../ui/hideValues.js'
-import { RemoveButton } from '../ui/RemoveButton.js'
 
 type Props = { invoice: InvoiceDetail; onChanged: (text: string) => void }
 
-// Quanto da fatura já está guardado. As somas vêm da API.
+// Quanto da fatura já está guardado: quitações mais o saldo do cofrinho ligado. As somas vêm da API.
 export function FloatPanel({ invoice, onChanged }: Props) {
   const money = useMoney()
   const { api } = useAuth()
+  const accounts = useFetch<Account[]>('/api/accounts')
   const { sending, error, run } = useSubmit()
   const [open, setOpen] = useState<'save' | 'pay' | null>(null)
+  // Cofrinho numa conta arquivada (fora da lista): a escolha fica em branco, não na primeira conta.
+  const boxAccountId = invoice.savingsBox?.accountId
+  const accountDefault = !invoice.savingsBox
+    ? accounts.data?.[0]?.id
+    : accounts.data?.some((a) => a.id === boxAccountId)
+      ? boxAccountId!
+      : ''
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -23,8 +32,12 @@ export function FloatPanel({ invoice, onChanged }: Props) {
     const date = data.get('date') as string
     void run(async () => {
       if (open === 'save') {
-        const amountCents = requireCents(data.get('amount'))
-        await api.fetch(`/api/invoices/${invoice.id}/deposits`, send('POST', { amountCents, date }))
+        const body = {
+          accountId: data.get('accountId'),
+          amountCents: requireBalance(data.get('amount')),
+          updatedOn: date,
+        }
+        await api.fetch(`/api/invoices/${invoice.id}/savings`, send('PUT', body))
       } else {
         const typed = (data.get('yield') as string).trim()
         // Sem rendimento (ou zero) o campo não vai.
@@ -33,7 +46,7 @@ export function FloatPanel({ invoice, onChanged }: Props) {
         await api.fetch(`/api/invoices/${invoice.id}/pay`, send('POST', body))
       }
       setOpen(null)
-      onChanged(open === 'save' ? 'Valor guardado.' : 'Fatura paga.')
+      onChanged(open === 'save' ? 'Cofrinho atualizado.' : 'Fatura paga.')
     })
   }
 
@@ -52,27 +65,23 @@ export function FloatPanel({ invoice, onChanged }: Props) {
               ? ` · sobra ${money(invoice.surplusCents)}`
               : ` · falta guardar ${money(invoice.toSaveCents)}`}
           </p>
-          {invoice.deposits.length > 0 && (
-            <ul className="deposits">
-              {invoice.deposits.map((deposit) => (
-                <li key={deposit.id} className="row">
-                  <span>
-                    {formatDate(deposit.date)} · {money(deposit.amountCents)}
-                  </span>
-                  <RemoveButton
-                    path={`/api/deposits/${deposit.id}`}
-                    question="Remover esse valor do cofrinho?"
-                    onRemoved={() => onChanged('Valor removido.')}
-                  />
-                </li>
-              ))}
-            </ul>
+          {invoice.savingsBox && (
+            <p className="muted">
+              Cofrinho em {invoice.savingsBox.accountName ?? 'sem conta'}:{' '}
+              {money(invoice.savingsBox.amountCents)} · atualizado{' '}
+              {formatDate(invoice.savingsBox.updatedOn)}
+            </p>
+          )}
+          {accounts.data?.length === 0 && (
+            <p className="muted">
+              <Link to="/cadastros">Cadastre uma conta</Link> para guardar o valor da fatura.
+            </p>
           )}
           {open === null ? (
             <div className="actions">
-              {invoice.toSaveCents > 0 && (
+              {accounts.data && accounts.data.length > 0 && (
                 <button type="button" onClick={() => setOpen('save')}>
-                  Guardar
+                  Atualizar cofrinho
                 </button>
               )}
               <button type="button" onClick={() => setOpen('pay')}>
@@ -82,16 +91,35 @@ export function FloatPanel({ invoice, onChanged }: Props) {
           ) : (
             <form key={open} onSubmit={submit}>
               {open === 'save' ? (
-                <label>
-                  Valor (R$)
-                  <input
-                    name="amount"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    defaultValue={centsToInput(invoice.toSaveCents)}
-                    required
-                  />
-                </label>
+                <>
+                  <label>
+                    Conta
+                    <select name="accountId" defaultValue={accountDefault} required>
+                      {accountDefault === '' && (
+                        <option value="" disabled>
+                          Escolha a conta
+                        </option>
+                      )}
+                      {accounts.data?.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Valor (R$)
+                    <input
+                      name="amount"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      defaultValue={centsToInput(
+                        invoice.savingsBox?.amountCents ?? invoice.toSaveCents,
+                      )}
+                      required
+                    />
+                  </label>
+                </>
               ) : (
                 <label>
                   Rendimento (R$, opcional)

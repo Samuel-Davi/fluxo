@@ -1,6 +1,7 @@
 import {
   accountResponse,
   categoryResponse,
+  createAccountInput,
   categorySuggestion,
   createCategoryInput,
   listCategoriesQuery,
@@ -9,7 +10,9 @@ import {
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import {
+  archiveAccount,
   categorySuggestions,
+  createAccount,
   createCategory,
   createDefaultCategories,
   listAccounts,
@@ -31,6 +34,35 @@ export const catalogRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
       },
     },
     (request) => listAccounts(app.prisma, request.user.id),
+  )
+
+  app.post(
+    '/accounts',
+    {
+      schema: {
+        tags: ['accounts'],
+        summary: 'Cria uma conta',
+        body: createAccountInput,
+        response: { 201: accountResponse },
+      },
+    },
+    async (request, reply) =>
+      reply.status(201).send(await createAccount(app.prisma, request.user.id, request.body)),
+  )
+
+  app.post(
+    '/accounts/:id/archive',
+    {
+      schema: {
+        tags: ['accounts'],
+        summary: 'Arquiva uma conta',
+        params: z.object({ id: z.uuid() }),
+      },
+    },
+    async (request, reply) => {
+      await archiveAccount(app.prisma, request.user.id, request.params.id)
+      return reply.status(204).send()
+    },
   )
 
   app.get(

@@ -1,7 +1,8 @@
-import type { CreateDepositInput, PayInvoiceInput } from '@fluxo/shared'
+import type { InvoiceSavingsInput, PayInvoiceInput } from '@fluxo/shared'
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
-import { notFound, today } from '../refs.js'
+import { ownedAccount, today } from '../refs.js'
+import { boxSnapshot } from '../savings/savings.repository.js'
 import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.js'
 import { getInvoice } from './invoices.repository.js'
 
@@ -13,41 +14,48 @@ async function openInvoice(tx: Tx, userId: string, id: string) {
   return invoice
 }
 
-export function addDeposit(
+/**
+ * Atualiza o cofrinho da fatura: troca o saldo, a conta e a data. Se não existe, nasce com o nome
+ * "Float <cartão> · vence <dd/mm>"; se foi arquivado à mão, volta do arquivo (um só por fatura).
+ */
+export function updateInvoiceSavings(
   prisma: PrismaClient,
   userId: string,
   invoiceId: string,
-  input: CreateDepositInput,
+  input: InvoiceSavingsInput,
 ) {
   return inUserTransaction(prisma, userId, async (tx) => {
     const invoice = await openInvoice(tx, userId, invoiceId)
-    if (input.amountCents > invoice.toSaveCents) {
-      throw new AppError(409, 'EXCEEDS_REMAINING', 'O valor passa do que falta guardar.')
+    await ownedAccount(tx, userId, input.accountId)
+    const data = {
+      accountId: input.accountId,
+      amountCents: input.amountCents,
+      updatedOn: toDate(input.updatedOn ?? (await today(tx, userId))),
+      archivedAt: null,
     }
-    const deposit = await tx.floatDeposit.create({
-      data: {
-        invoiceId,
-        amountCents: input.amountCents,
-        date: toDate(input.date ?? (await today(tx, userId))),
-      },
-    })
-    await audit(tx, userId, { entityType: 'FloatDeposit', entityId: deposit.id, action: 'create' })
-    return { ...deposit, date: toDateText(deposit.date) }
-  })
-}
-
-export function removeDeposit(prisma: PrismaClient, userId: string, id: string) {
-  return inUserTransaction(prisma, userId, async (tx) => {
-    const deposit = await tx.floatDeposit.findFirst({ where: { id, invoice: { userId } } })
-    if (!deposit) throw notFound('Depósito não encontrado.')
-    await tx.floatDeposit.delete({ where: { id } })
-    const { invoiceId, amountCents, date } = deposit
-    await audit(tx, userId, {
-      entityType: 'FloatDeposit',
-      entityId: id,
-      action: 'delete',
-      payload: { invoiceId, amountCents, date: toDateText(date) },
-    })
+    const existing = await tx.savingsBox.findUnique({ where: { invoiceId } })
+    if (existing) {
+      await tx.savingsBox.update({ where: { id: existing.id }, data })
+      await audit(tx, userId, {
+        entityType: 'SavingsBox',
+        entityId: existing.id,
+        action: 'update',
+        payload: boxSnapshot(existing),
+      })
+    } else {
+      const [, month, day] = invoice.dueDate.split('-')
+      const box = await tx.savingsBox.create({
+        data: {
+          ...data,
+          userId,
+          invoiceId,
+          // O nome do cartão é cortado para o todo caber nos 40 caracteres do `nameField`.
+          name: `Float ${invoice.cardName.slice(0, 20).trimEnd()} · vence ${day}/${month}`,
+        },
+      })
+      await audit(tx, userId, { entityType: 'SavingsBox', entityId: box.id, action: 'create' })
+    }
+    return getInvoice(tx as PrismaClient, userId, invoiceId)
   })
 }
 
@@ -77,11 +85,29 @@ export function payInvoice(
       where: { id },
       data: { status: 'PAID', paidAt: paidOn, yieldCents: input.yieldCents ?? null },
     })
+    // O dinheiro saiu: o cofrinho ligado zera e vai para o arquivo.
+    const box = await tx.savingsBox.findFirst({ where: { invoiceId: id, archivedAt: null } })
+    if (box) {
+      await tx.savingsBox.update({
+        where: { id: box.id },
+        data: { amountCents: 0, updatedOn: paidOn, archivedAt: new Date() },
+      })
+    }
     await audit(tx, userId, {
       entityType: 'Invoice',
       entityId: id,
       action: 'update',
-      payload: { settlementIds: settlements.map((s) => s.id) },
+      payload: {
+        settlementIds: settlements.map((s) => s.id),
+        ...(box && {
+          savingsBox: {
+            id: box.id,
+            amountCents: box.amountCents,
+            updatedOn: toDateText(box.updatedOn),
+            archivedAt: null,
+          },
+        }),
+      },
     })
     return getInvoice(tx as PrismaClient, userId, id)
   })

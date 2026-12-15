@@ -34,6 +34,7 @@ model User {
   auditLogs      AuditLog[]
   sessions       Session[]
   apiTokens      ApiToken[]
+  savings        SavingsBox[]
 }
 
 enum Source {
@@ -62,6 +63,7 @@ model Account {
   archivedAt DateTime?   @db.Timestamptz(3)
 
   transactions Transaction[]
+  savings      SavingsBox[]
 
   @@unique([userId, name])
 }
@@ -177,22 +179,29 @@ model Invoice {
   yieldCents  Int? // quanto o cofrinho rendeu, anotado no pagamento
 
   installments Installment[]
-  deposits     FloatDeposit[]
+  savings      SavingsBox?
 
   @@unique([cardId, dueDate])
   @@index([userId, dueDate])
 }
 
-// Dinheiro meu guardado (no cofrinho) para pagar uma fatura.
-model FloatDeposit {
-  id          String   @id @default(uuid())
-  invoiceId   String
-  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+// Cofrinho: dinheiro guardado numa conta. Com `invoiceId`, é o float de uma fatura.
+model SavingsBox {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  accountId   String? // nulo só nos migrados ("sem conta" na tela)
+  account     Account?  @relation(fields: [accountId], references: [id], onDelete: Restrict)
   amountCents Int
-  date        DateTime @db.Date
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedOn   DateTime  @db.Date
+  note        String?
+  invoiceId   String?   @unique
+  invoice     Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  archivedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
-  @@index([invoiceId])
+  @@index([userId, archivedAt])
 }
 
 // Parcela. Gasto à vista, entrada e gasto fora do cartão têm 1 parcela (1/1).

@@ -1,10 +1,9 @@
 import {
-  createDepositInput,
   createSettlementInput,
-  depositResponse,
   payInvoiceInput,
   idParams,
   installmentResponse,
+  invoiceSavingsInput,
   invoiceDetailQuery,
   invoiceDetailResponse,
   invoiceResponse,
@@ -21,7 +20,7 @@ import { z } from 'zod'
 import { launchOnRead } from '../recurring/launch.hook.js'
 import { toDateText } from '../write.js'
 import { reallocateExpenses, updateInvoiceDates } from './dates.repository.js'
-import { addDeposit, payInvoice, removeDeposit } from './float.repository.js'
+import { payInvoice, updateInvoiceSavings } from './float.repository.js'
 import {
   getInvoice,
   listInvoices,
@@ -143,29 +142,20 @@ export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
     },
   )
 
-  app.post(
-    '/invoices/:id/deposits',
+  app.put(
+    '/invoices/:id/savings',
     {
       schema: {
         tags,
-        summary: 'Guarda dinheiro no cofrinho da fatura',
+        summary: 'Atualiza o cofrinho da fatura (cria se não houver)',
         params: idParams,
-        body: createDepositInput,
-        response: { 201: depositResponse },
+        body: invoiceSavingsInput,
+        response: { 200: invoiceDetailResponse },
       },
     },
-    async (request, reply) => {
+    (request) => {
       const { user, params, body } = request
-      return reply.status(201).send(await addDeposit(app.prisma, user.id, params.id, body))
-    },
-  )
-
-  app.delete(
-    '/deposits/:id',
-    { schema: { tags, summary: 'Remove um valor guardado', params: idParams } },
-    async (request, reply) => {
-      await removeDeposit(app.prisma, request.user.id, request.params.id)
-      return reply.status(204).send()
+      return updateInvoiceSavings(app.prisma, user.id, params.id, body)
     },
   )
 

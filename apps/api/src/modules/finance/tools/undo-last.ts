@@ -64,8 +64,9 @@ async function describeEntry(tx: Tx, userId: string, entry: Entry): Promise<stri
     const paid = 'settlementIds' in (entry.payload as object)
     return `${paid ? 'o pagamento' : 'o ajuste'} da fatura do ${invoice?.card.name}`
   }
-  if (entityType === 'FloatDeposit') {
-    return action === 'create' ? 'o dinheiro guardado' : 'a retirada do dinheiro guardado'
+  if (entityType === 'SavingsBox') {
+    const box = await tx.savingsBox.findFirst({ where: { id: entityId, userId } })
+    return `${action === 'create' ? 'a criação' : 'a mudança'} do cofrinho "${box?.name}"`
   }
   const { ids } = entry.payload as { ids: string[] }
   return `a categoria posta em ${ids.length === 1 ? '1 gasto' : `${ids.length} gastos`}`

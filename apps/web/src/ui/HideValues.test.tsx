@@ -63,7 +63,7 @@ describe('ocultar valores', () => {
           surplusCents: 0,
           paidOn: null,
           yieldCents: null,
-          deposits: [],
+          savingsBox: null,
           people: [],
           items: [],
         },

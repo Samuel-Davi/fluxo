@@ -11,6 +11,8 @@ import type {
   OverviewResponse,
   PersonResponse,
   RecurringResponse,
+  SavingsBoxResponse,
+  SavingsResponse,
   UncategorizedGroup,
 } from '@fluxo/shared'
 
@@ -32,3 +34,5 @@ export type InvoiceDetail = InvoiceDetailResponse
 export type Overview = OverviewResponse
 export type Uncategorized = UncategorizedGroup
 export type RecurringRule = RecurringResponse
+export type Savings = SavingsResponse
+export type SavingsBox = SavingsBoxResponse

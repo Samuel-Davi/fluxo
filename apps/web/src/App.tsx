@@ -28,6 +28,9 @@ const ClassifyPage = lazy(() =>
 const IncomesPage = lazy(() =>
   import('./incomes/IncomesPage.js').then((m) => ({ default: m.IncomesPage })),
 )
+const SavingsPage = lazy(() =>
+  import('./savings/SavingsPage.js').then((m) => ({ default: m.SavingsPage })),
+)
 
 export function App() {
   return (
@@ -44,6 +47,7 @@ export function App() {
               <Route path="/analise" element={<AnalysisPage />} />
               <Route path="/classificar" element={<ClassifyPage />} />
               <Route path="/entradas" element={<IncomesPage />} />
+              <Route path="/cofrinhos" element={<SavingsPage />} />
               <Route path="/cadastros" element={<CatalogPage />} />
             </Route>
           </Route>

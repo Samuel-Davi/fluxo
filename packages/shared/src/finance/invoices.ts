@@ -23,18 +23,6 @@ export const invoiceResponse = totalsResponse.extend({
 })
 export type InvoiceResponse = z.infer<typeof invoiceResponse>
 
-export const depositResponse = z.object({
-  id: z.string(),
-  amountCents: z.number().int(),
-  date: z.iso.date(),
-})
-
-export const createDepositInput = z.object({
-  amountCents: centsField,
-  date: dateField.optional(), // sem data: hoje, no fuso do usuário
-})
-export type CreateDepositInput = z.infer<typeof createDepositInput>
-
 export const payInvoiceInput = z.object({
   paidOn: dateField.optional(), // sem data: hoje, no fuso do usuário
   yieldCents: z.number().int().min(0).max(100_000_000).optional(),
@@ -42,7 +30,16 @@ export const payInvoiceInput = z.object({
 export type PayInvoiceInput = z.infer<typeof payInvoiceInput>
 
 export const invoiceDetailResponse = invoiceResponse.extend({
-  deposits: z.array(depositResponse),
+  // O cofrinho ligado, se ativo. Arquivado, a fatura volta a mostrar só as quitações.
+  savingsBox: z
+    .object({
+      id: z.string(),
+      accountId: z.string().nullable(),
+      accountName: z.string().nullable(),
+      amountCents: z.number().int(),
+      updatedOn: z.iso.date(),
+    })
+    .nullable(),
   people: z.array(totalsResponse.extend({ personId: z.string(), personName: z.string() })),
   items: z.array(
     z.object({

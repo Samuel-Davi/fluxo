@@ -158,7 +158,7 @@ describe('início', () => {
     expect(await screen.findByRole('region', { name: 'Falta pagar' })).toBeDefined()
   })
 
-  it('o rodapé leva às seis telas', async () => {
+  it('o rodapé leva às sete telas', async () => {
     openApp('/', {})
     const main = within(await screen.findByRole('navigation', { name: 'Principal' }))
     expect(main.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
@@ -168,6 +168,7 @@ describe('início', () => {
       ['Novo gasto', '/gasto'],
       ['Gastos', '/gastos'],
       ['Entradas', '/entradas'],
+      ['Cofrinhos', '/cofrinhos'],
     ])
     await userEvent.setup().click(main.getByRole('link', { name: 'Novo gasto' }))
     expect(await screen.findByLabelText('Valor (R$)')).toBeDefined()

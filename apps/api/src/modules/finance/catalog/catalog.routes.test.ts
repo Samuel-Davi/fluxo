@@ -4,6 +4,7 @@ import { financeUser } from '../../../test/finance.js'
 
 type Category = { id: string; name: string; kind: string }
 type Suggestion = { key: string; categoryId: string }
+type Account = { id: string; name: string; kind: string }
 
 describe('categorias', () => {
   const ctx = useFinanceApp()
@@ -95,6 +96,81 @@ describe('categorias', () => {
         await other.call<Category>('POST', '/api/categories', { name: 'Lazer', kind: 'EXPENSE' })
       ).body
       const reply = await ctx.me.call('PATCH', `/api/categories/${theirs.id}`, { name: 'Meu' })
+      expect(reply.status).toBe(404)
+    })
+  })
+
+  describe('contas', () => {
+    const createAccount = (name: string, extra: object = {}) =>
+      ctx.me.call<Account>('POST', '/api/accounts', { name, ...extra })
+    const accounts = async () => (await ctx.me.call<Account[]>('GET', '/api/accounts')).body
+
+    it('cria conta com tipo Poupança por padrão', async () => {
+      const reply = await createAccount('Conta Teste')
+      expect(reply.status).toBe(201)
+      expect(reply.body).toMatchObject({ name: 'Conta Teste', kind: 'SAVINGS' })
+      expect(await accounts()).toEqual([reply.body])
+    })
+
+    it('aceita outro tipo', async () => {
+      const reply = await createAccount('Carteira Teste', { kind: 'WALLET' })
+      expect(reply.body.kind).toBe('WALLET')
+    })
+
+    it('recusa nome repetido', async () => {
+      await createAccount('Conta Teste')
+      const reply = await createAccount('Conta Teste')
+      expect(reply.status).toBe(409)
+      expect(reply.code).toBe('DUPLICATE_ACCOUNT')
+    })
+
+    it('arquivar some da lista', async () => {
+      const account = (await createAccount('Conta Teste')).body
+      const reply = await ctx.me.call('POST', `/api/accounts/${account.id}/archive`)
+      expect(reply.status).toBe(204)
+      expect(await accounts()).toEqual([])
+    })
+
+    it('não arquiva conta com cofrinho ativo', async () => {
+      const account = (await createAccount('Conta Teste')).body
+      const box = (name: string) =>
+        ctx.me.call<{ id: string }>('POST', '/api/savings', {
+          name,
+          accountId: account.id,
+          amountCents: 1000,
+        })
+      await box('Emergência')
+      await box('Viagem')
+      const archived = (await box('Antigo')).body
+      await ctx.me.call('POST', `/api/savings/${archived.id}/archive`)
+
+      const reply = await ctx.me.call<{ error: { message: string } }>(
+        'POST',
+        `/api/accounts/${account.id}/archive`,
+      )
+      expect([reply.status, reply.code]).toEqual([409, 'ACCOUNT_IN_USE'])
+      expect(reply.body.error.message).toContain('Emergência, Viagem')
+      expect(reply.body.error.message).not.toContain('Antigo')
+      expect(await accounts()).toHaveLength(1)
+    })
+
+    it('conta só com entradas arquiva normalmente', async () => {
+      const account = (await createAccount('Conta Teste')).body
+      await ctx.me.call('POST', '/api/incomes', {
+        accountId: account.id,
+        description: 'Salário fictício',
+        totalCents: 100_000,
+        date: '2026-12-05',
+      })
+      const reply = await ctx.me.call('POST', `/api/accounts/${account.id}/archive`)
+      expect(reply.status).toBe(204)
+    })
+
+    it('conta de outro usuário dá 404 ao arquivar', async () => {
+      const other = await financeUser(ctx.app, 'b@example.com')
+      const theirs = (await other.call<Account>('POST', '/api/accounts', { name: 'Conta Alheia' }))
+        .body
+      const reply = await ctx.me.call('POST', `/api/accounts/${theirs.id}/archive`)
       expect(reply.status).toBe(404)
     })
   })
