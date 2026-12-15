@@ -9,7 +9,7 @@ import { PREPOSITIONS, readCard, readDate, set, use, wordAt, type Token } from '
 
 type Period = { from: string; to: string }
 
-const LEAD = set('jarvis ei ok por favor me diz diga fala , e o qual foi')
+const LEAD = set('jarvis ei ok por favor me diz diga fala mostra mostre quero ver , e o qual foi')
 const BEFORE_VERB = set('que foi eu ja')
 const SPENT = set('gastei gastamos')
 const CARD_PREPOSITIONS = new Set([...PREPOSITIONS, 'do', 'da', 'com'])
@@ -18,12 +18,22 @@ const NOISE = set('ja ate agora no total ao todo com de do da em na o os a as me
 // Filtros ou contas que a pergunta pede e a ferramenta não faz.
 const UNKNOWN = set(
   'e ou fatura falta pix debito dinheiro boleto por media cada categoria pessoa ano semana ' +
-    'passado passada proximo proxima vem ultimo ultima desde entre vezes parcela parcelas quanto',
+    'passado passada proximo proxima vem ultimo ultima desde entre vezes parcela parcelas quanto ' +
+    'entrada entradas receita salario',
 )
 const MONTHS =
   'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(
     ' ',
   )
+
+/** "quanto foi de…", "quanto deu com…". */
+function asksTotal(tokens: Token[], i: number): boolean {
+  const verb = wordAt(tokens, i) === 'deu' ? i : i - 1
+  return (
+    ['foi', 'deu'].includes(wordAt(tokens, verb)) &&
+    ['de', 'com', 'em', 'no', 'na'].includes(wordAt(tokens, verb + 1))
+  )
+}
 
 function readHead(tokens: Token[]): boolean {
   let i = 0
@@ -32,8 +42,10 @@ function readHead(tokens: Token[]): boolean {
   if (wordAt(tokens, i) === 'quanto') {
     i++
     while (BEFORE_VERB.has(wordAt(tokens, i))) i++
-    if (!SPENT.has(wordAt(tokens, i))) return false
-    i++
+    if (SPENT.has(wordAt(tokens, i))) i++
+    // "quanto foi de ifood": sem o verbo, a preposição diz que é sobre uma loja ou tipo de gasto.
+    else if (!asksTotal(tokens, i)) return false
+    else if (wordAt(tokens, i) === 'deu') i++
   } else if (wordAt(tokens, i) === 'total') {
     i++
     if (['de', 'dos'].includes(wordAt(tokens, i))) i++

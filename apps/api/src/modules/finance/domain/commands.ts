@@ -32,7 +32,7 @@ const UNSUPPORTED = set(
   'amanha fatura quitar quitei cada passada passado janeiro fevereiro marco abril maio junho ' +
     'julho agosto setembro outubro novembro dezembro ' +
     // Não é cartão, ou pede divisão: estas regras ainda não fazem.
-    'debito pix boleto dinheiro metade dividir dividido dividida rachei rachado',
+    'debito pix boleto dinheiro metade dividir dividido dividida rachei rachado quem',
 )
 const FILLERS = set('jarvis ei ok por favor eu quero queria pode um uma o a novo nova')
 const VERBS = set(
@@ -40,26 +40,44 @@ const VERBS = set(
     'adicionar anote anota anotar coloque coloca bota gastei comprei',
 )
 const NOUNS = set('gasto compra despesa')
-const ARTICLES = set('um uma o a novo nova')
+const ARTICLES = set('ai um uma o a novo nova')
 const OTHER_OBJECTS = set('entrada receita cartao pessoa tarefa categoria projeto lembrete')
 const INSTALLMENT = set('vezes vez x parcelas parcela')
-/** Onde começa o pedido; null quando a frase não pede para lançar um gasto. */
-function readHead(tokens: Token[]): boolean {
+// Sem verbo de gasto, qualquer destas palavras pode mudar o que foi pedido.
+const NOT_A_PURCHASE = set(
+  'recebi recebido recebeu ganhei guardei depositei transferi mandei enviei saquei emprestei devolvi ' +
+    'estorno estornaram estornou reembolso rendeu limite apaga apague apagar exclui exclua excluir ' +
+    'remove remova remover tira tire muda mude altera altere corrige corrija edita edite troca ' +
+    'troque desfaz desfazer cria crie criar fecha vence lembra lembre vou vai quanto qual quando ' +
+    'mostra mostre me quem paga pagou entrada receita salario',
+)
+
+/** 'command' tem verbo ou "gasto"; 'bare' começa direto, como "uber 12 no nubank". */
+type Head = 'command' | 'bare'
+/** Onde começa o pedido; null quando a frase pede outra coisa. */
+function readHead(tokens: Token[]): Head | null {
   let i = 0
   while (FILLERS.has(wordAt(tokens, i)) || wordAt(tokens, i) === ',') i++
 
   if (VERBS.has(wordAt(tokens, i))) {
     i++
     while (ARTICLES.has(wordAt(tokens, i))) i++
-    if (OTHER_OBJECTS.has(wordAt(tokens, i))) return false
+    if (OTHER_OBJECTS.has(wordAt(tokens, i))) return null
     if (NOUNS.has(wordAt(tokens, i))) i++
   } else if (NOUNS.has(wordAt(tokens, i))) {
     i++
   } else {
-    return false
+    if (tokens.some((t) => NOT_A_PURCHASE.has(t.word))) return null
+    if (wordAt(tokens, i) === 'paguei') use(tokens, 0, i + 1)
+    return 'bare'
   }
   use(tokens, 0, i)
-  return true
+  return 'command'
+}
+
+const isKnown = (name: string, list: Named[]) => {
+  const tokens = tokenize(name)
+  return knownAt(tokens, 0, list)?.length === tokens.length
 }
 
 function readPerson(tokens: Token[], people: Named[]): string | undefined {
@@ -139,7 +157,8 @@ export function interpretFinance(text: string, context: Context): Interpretation
   // Outra pergunta ou data com barra: nada vira proposta.
   if (text.includes('?') || /\d\s*\/\s*\d/.test(text)) return refused
   if (tokens.some((t) => UNSUPPORTED.has(t.word))) return refused
-  if (!readHead(tokens)) return refused
+  const head = readHead(tokens)
+  if (!head) return refused
   // "10 e meio" é R$ 10,50: sem saber ler, propor R$ 10 seria pior que não entender.
   if (/\d\s+e\s+mei[oa](?!\p{L})/u.test(plain(text))) return refused
 
@@ -151,6 +170,15 @@ export function interpretFinance(text: string, context: Context): Interpretation
   if (!date || !installments) return refused
   const amountCents = readAmount(tokens)
   const description = readDescription(tokens)
+
+  if (head === 'bare') {
+    // Sem verbo, só um cartão cadastrado e um valor deixam claro que é um gasto.
+    if (!card || !isKnown(card, context.cards)) return refused
+    if (amountCents === undefined || !description) return refused
+    // "paguei 30 pro pai" é dinheiro para alguém, não uma compra.
+    const paid = tokens.some((t) => t.word === 'paguei')
+    if (paid && tokens.some((t, i) => !t.used && knownAt(tokens, i, context.people))) return refused
+  }
 
   if (amountCents === undefined || !description || description.length > 120) {
     const fields: Fields = {

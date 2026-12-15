@@ -34,6 +34,15 @@ function readName(tokens: Token[], people: Context['people'], allowUnknown: bool
   return spoken(left)
 }
 
+function useDebt(tokens: Token[]) {
+  for (let i = 0; i < tokens.length; i++) {
+    if (wordAt(tokens, i) === 'me' && ['deve', 'devia'].includes(wordAt(tokens, i + 1))) {
+      use(tokens, i, i + 2)
+    }
+    if (wordAt(tokens, i) === 'que') use(tokens, i, i + 1)
+  }
+}
+
 /** O pedido de quitação, "não entendi", ou null quando a frase não fala de um pagamento. */
 export function interpretPayment(
   text: string,
@@ -46,7 +55,9 @@ export function interpretPayment(
 
   const paid = tokens.findIndex((t, i) => PAID.has(t.word) && wordAt(tokens, i - 1) === 'me')
   const received = wordAt(tokens, first) === 'recebi'
-  const settling = SETTLE.has(wordAt(tokens, first))
+  const writeOff =
+    ['da', 'dar', 'de'].includes(wordAt(tokens, first)) && wordAt(tokens, first + 1) === 'baixa'
+  const settling = writeOff || SETTLE.has(wordAt(tokens, first))
   if (paid < 0 && !received && !settling) return null
   // "quitei a fatura" é outra coisa, e não há regra para ela.
   if (tokens.some((t) => t.word === 'fatura')) return refused
@@ -64,9 +75,11 @@ export function interpretPayment(
     person = spoken(lead)
     for (const token of before) token.used = true
   } else {
-    use(tokens, 0, first + 1)
+    use(tokens, 0, first + (writeOff ? 2 : 1))
     person = null
   }
+  // "o que a Ana me devia": é a própria dívida, não um filtro.
+  if (settling) useDebt(tokens)
 
   const card = readCard(tokens, context.cards, CARD_PREPOSITIONS)
   const amountCents = readAmount(tokens)

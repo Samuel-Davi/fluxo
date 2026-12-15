@@ -120,3 +120,72 @@ describe('interpretFinance', () => {
     expect(read(text)).toEqual({ kind: 'not_understood', fields })
   })
 })
+
+describe('frases do dia a dia', () => {
+  it.each([
+    ['uber casa 12,50 no nubank', { card: 'nubank', description: 'Uber casa', amountCents: 1250 }],
+    [
+      'uber centro, nove e noventa, cartão nubank',
+      { card: 'nubank', description: 'Uber centro', amountCents: 990 },
+    ],
+    [
+      'pizza 54 reais no roxinho ontem',
+      { card: 'roxinho', description: 'Pizza', amountCents: 5400, date: '2026-12-13' },
+    ],
+    [
+      'paguei 40 reais de barbearia no nubank',
+      { card: 'nubank', description: 'Barbearia', amountCents: 4000 },
+    ],
+    [
+      'bota aí 7 conto de açaí no roxinho',
+      { card: 'roxinho', description: 'Açaí', amountCents: 700 },
+    ],
+  ])('lança: %s', (text, args) => {
+    expect(read(text)).toEqual(call(args))
+  })
+
+  // Sem um verbo de gasto, só vale com valor e um cartão cadastrado, e sem sinal de outra coisa.
+  it.each([
+    'uber casa 12,50',
+    'uber casa 12,50 cartão itaú',
+    '12,50 no nubank',
+    'recebi 50 no nubank',
+    'transferi 100 pro pai no nubank',
+    'limite de 5000 no nubank',
+    'apaga o uber de 12 no nubank',
+    'vou gastar 50 de uber no nubank',
+    'pizza 54 reais no nubank, quem paga é o pai',
+    'cadastra pizza 54 no nubank, quem paga é o pai',
+    'paguei 30 pro pai no nubank',
+    'paguei 1500 no nubank',
+    'paguei 1500 do nubank',
+  ])('não lança: %s', (text) => {
+    expect(read(text).kind).toBe('not_understood')
+  })
+
+  it.each([
+    [
+      'quanto foi de ifood esse mês?',
+      'list_expenses',
+      { merchant: 'ifood', from: '2026-12-01', to: '2026-12-31' },
+    ],
+    [
+      'quanto deu com uber ontem',
+      'list_expenses',
+      { merchant: 'uber', from: '2026-12-13', to: '2026-12-13' },
+    ],
+    ['me mostra a fatura do mês que vem', 'get_invoice_summary', { month: '2027-01' }],
+    ['quero ver a fatura do nubank', 'get_invoice_summary', { card: 'nubank' }],
+    ['dá baixa no que a Maria Clara me devia', 'settle_share', { person: 'maria clara' }],
+    ['dar baixa em 20 do pai', 'settle_share', { person: 'pai', amountCents: 2000 }],
+  ])('entende: %s', (text, tool, args) => {
+    expect(read(text)).toEqual({ kind: 'call', tool, args })
+  })
+
+  it.each(['quanto foi de salário esse mês?', 'dá baixa no que a Maria Clara me devia do uber'])(
+    'não adivinha: %s',
+    (text) => {
+      expect(read(text).kind).toBe('not_understood')
+    },
+  )
+})
