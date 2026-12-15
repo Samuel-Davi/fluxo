@@ -1,10 +1,10 @@
-import type { CreateCategoryInput, RenameCategoryInput } from '@fluxo/shared'
+import type { CreateAccountInput, CreateCategoryInput, RenameCategoryInput } from '@fluxo/shared'
 import type { PrismaClient } from '../../../generated/prisma/client.js'
 import type { CategoryKind } from '../../../generated/prisma/enums.js'
 import { isUniqueViolation } from '../../../core/db/errors.js'
 import { AppError } from '../../../core/errors/app-error.js'
 import { latestCategories, type Classifiable } from '../domain/classification.js'
-import { notFound } from '../refs.js'
+import { notFound, ownedAccount } from '../refs.js'
 import { audit, inUserTransaction, toDateText } from '../write.js'
 
 const DEFAULT_CATEGORIES = [
@@ -24,6 +24,31 @@ export function listAccounts(prisma: PrismaClient, userId: string) {
   return prisma.account.findMany({
     where: { userId, archivedAt: null },
     orderBy: { name: 'asc' },
+  })
+}
+
+export async function createAccount(
+  prisma: PrismaClient,
+  userId: string,
+  data: CreateAccountInput,
+) {
+  try {
+    return await inUserTransaction(prisma, userId, (tx) =>
+      tx.account.create({ data: { ...data, userId } }),
+    )
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new AppError(409, 'DUPLICATE_ACCOUNT', 'Já existe uma conta com esse nome.')
+    }
+    throw error
+  }
+}
+
+/** Arquiva a conta: some das listas, mas as entradas já lançadas continuam. */
+export function archiveAccount(prisma: PrismaClient, userId: string, id: string) {
+  return inUserTransaction(prisma, userId, async (tx) => {
+    await ownedAccount(tx, userId, id)
+    await tx.account.update({ where: { id }, data: { archivedAt: new Date() } })
   })
 }
 

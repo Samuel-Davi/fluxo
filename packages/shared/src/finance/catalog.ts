@@ -1,10 +1,18 @@
 import { z } from 'zod'
 import { nameField, periodQuery } from './common.js'
 
+const accountKind = z.enum(['CHECKING', 'SAVINGS', 'WALLET', 'INVESTMENT'])
+
+export const createAccountInput = z.object({
+  name: nameField,
+  kind: accountKind.default('SAVINGS'),
+})
+export type CreateAccountInput = z.infer<typeof createAccountInput>
+
 export const accountResponse = z.object({
   id: z.string(),
   name: z.string(),
-  kind: z.enum(['CHECKING', 'SAVINGS', 'WALLET', 'INVESTMENT']),
+  kind: accountKind,
 })
 export type AccountResponse = z.infer<typeof accountResponse>
 

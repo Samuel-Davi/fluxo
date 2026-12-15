@@ -6,6 +6,7 @@ import { useFetch } from '../lib/useFetch.js'
 import { useSubmit } from '../lib/useSubmit.js'
 import { BankIcon } from '../ui/BankIcon.js'
 import { Status } from '../ui/Status.js'
+import { AccountsSection } from './AccountsSection.js'
 import { CategoriesSection } from './CategoriesSection.js'
 
 type Entry = Card | Person
@@ -245,6 +246,7 @@ export function CatalogPage() {
       <Section kind={CARDS} />
       <Section kind={PEOPLE} />
       <CategoriesSection />
+      <AccountsSection />
     </div>
   )
 }

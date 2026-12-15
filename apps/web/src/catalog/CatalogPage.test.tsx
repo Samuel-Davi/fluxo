@@ -207,4 +207,74 @@ describe('cadastros', () => {
       await waitFor(() => expect(writes).toMatchObject([{ path: '/api/categories/defaults' }]))
     })
   })
+
+  describe('contas', () => {
+    const savings = { id: 'a1', name: 'Poupança Teste', kind: 'SAVINGS' }
+    const list = { 'GET /api/accounts': { status: 200, body: [savings] } }
+
+    it('lista as contas com o tipo', async () => {
+      openApp('/cadastros', list)
+      const region = await section('Contas')
+      expect(region.getByRole('listitem').textContent).toContain('Poupança Teste')
+      expect(region.getByRole('listitem').textContent).toContain('Poupança')
+    })
+
+    it('cria uma conta com nome e tipo', async () => {
+      const { writes } = openApp('/cadastros', {
+        ...list,
+        'POST /api/accounts': { status: 201, body: savings },
+      })
+      const user = userEvent.setup()
+      const region = await section('Contas')
+      expect(region.getByLabelText<HTMLSelectElement>('Tipo').value).toBe('SAVINGS')
+      await user.type(region.getByLabelText('Nome'), 'Carteira Teste')
+      await user.selectOptions(region.getByLabelText('Tipo'), 'WALLET')
+      await user.click(region.getByRole('button', { name: 'Adicionar conta' }))
+      await waitFor(() =>
+        expect(writes).toMatchObject([
+          {
+            method: 'POST',
+            path: '/api/accounts',
+            body: { name: 'Carteira Teste', kind: 'WALLET' },
+          },
+        ]),
+      )
+      await waitFor(() => expect(region.getByLabelText<HTMLInputElement>('Nome').value).toBe(''))
+    })
+
+    it('só arquiva depois de confirmar', async () => {
+      const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+      vi.stubGlobal('confirm', confirm)
+      const { writes } = openApp('/cadastros', {
+        ...list,
+        'POST /api/accounts/a1/archive': { status: 204 },
+      })
+      const user = userEvent.setup()
+      const archive = (await section('Contas')).getByRole('button', {
+        name: 'Arquivar Poupança Teste',
+      })
+      await user.click(archive)
+      expect(writes).toHaveLength(0)
+      await user.click(archive)
+      await waitFor(() =>
+        expect(writes).toMatchObject([{ method: 'POST', path: '/api/accounts/a1/archive' }]),
+      )
+    })
+
+    it('mostra o erro quando a conta está em uso', async () => {
+      vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+      openApp('/cadastros', {
+        ...list,
+        'POST /api/accounts/a1/archive': {
+          status: 409,
+          body: {
+            error: { code: 'ACCOUNT_IN_USE', message: 'Conta em uso pelo cofrinho Viagem.' },
+          },
+        },
+      })
+      const region = await section('Contas')
+      await userEvent.setup().click(region.getByRole('button', { name: 'Arquivar Poupança Teste' }))
+      expect((await region.findByRole('alert')).textContent).toContain('cofrinho Viagem')
+    })
+  })
 })
