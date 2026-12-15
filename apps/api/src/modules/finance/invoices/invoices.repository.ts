@@ -61,7 +61,7 @@ function floatFieldsOf(
     ...floatOf({
       totalCents: totals.totalCents,
       settledCents: totals.paidCents,
-      depositedCents,
+      boxCents: depositedCents,
       paid: invoice.paidAt !== null,
     }),
     paidOn: invoice.paidAt && toDateText(invoice.paidAt),

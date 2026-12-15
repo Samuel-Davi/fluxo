@@ -7,11 +7,11 @@ type Float = { savedCents: number; toSaveCents: number; surplusCents: number }
 export function floatOf(invoice: {
   totalCents: number
   settledCents: number
-  depositedCents: number
+  boxCents: number
   paid: boolean
 }): Float {
   if (invoice.paid) return { savedCents: 0, toSaveCents: 0, surplusCents: 0 }
-  const savedCents = invoice.settledCents + invoice.depositedCents
+  const savedCents = invoice.settledCents + invoice.boxCents
   return {
     savedCents,
     toSaveCents: Math.max(invoice.totalCents - savedCents, 0),
