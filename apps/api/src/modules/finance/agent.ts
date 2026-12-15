@@ -8,9 +8,16 @@ import { createCardExpense } from './tools/create-card-expense.js'
 import { invoiceSummary } from './tools/invoice-summary.js'
 import { listExpensesTool } from './tools/list-expenses.js'
 import { settleShareTool } from './tools/settle-share.js'
+import { undoLastTool } from './tools/undo-last.js'
 
 export const financeAssistant: Assistant = {
-  tools: createRegistry([createCardExpense, listExpensesTool, invoiceSummary, settleShareTool]),
+  tools: createRegistry([
+    createCardExpense,
+    listExpensesTool,
+    invoiceSummary,
+    settleShareTool,
+    undoLastTool,
+  ]),
   today,
   // Sem job agendado: o gasto constante que venceu é lançado antes de o assistente responder.
   refresh: launchDue,

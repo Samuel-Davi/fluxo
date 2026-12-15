@@ -290,5 +290,26 @@
         "person": "Ana"
       }
     }
+  },
+  {
+    "text": "desfaz",
+    "expect": {
+      "tool": "undo_last",
+      "args": {}
+    }
+  },
+  {
+    "text": "Jarvis, desfaz o último lançamento",
+    "expect": {
+      "tool": "undo_last",
+      "args": {}
+    }
+  },
+  {
+    "text": "volta atrás",
+    "expect": {
+      "tool": "undo_last",
+      "args": {}
+    }
   }
 ]

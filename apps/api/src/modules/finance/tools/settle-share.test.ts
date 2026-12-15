@@ -70,6 +70,7 @@ describe('settle_share', () => {
     expect(proposed.message).toBe(
       'Registrar R$ 30,00 pagos por Ana, em 2 compras. Não fica nada em aberto. Confirma?',
     )
+    vi.setSystemTime(new Date('2020-03-15T12:00:01Z')) // depois dos gastos
     await confirm(proposed.id)
     await ctx.me.call('POST', '/api/undo')
 

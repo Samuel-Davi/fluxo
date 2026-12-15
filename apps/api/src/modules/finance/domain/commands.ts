@@ -24,6 +24,7 @@ import {
 } from './phrase.js'
 import { interpretPayment } from './payments.js'
 import { interpretQuery } from './queries.js'
+import { interpretUndo } from './undo.js'
 import { isNumberWord, parseCents } from './spoken.js'
 
 const NEGATION = set('nao nem nunca cancela cancele')
@@ -148,6 +149,8 @@ export function interpretFinance(text: string, context: Context): Interpretation
   const tokens = tokenize(text)
 
   if (tokens.some((t) => NEGATION.has(t.word))) return refused
+  const undo = interpretUndo(tokens)
+  if (undo) return undo
   // Pergunta sobre gastos é leitura: não grava nada.
   const query = interpretQuery(tokens, context)
   if (query) return query

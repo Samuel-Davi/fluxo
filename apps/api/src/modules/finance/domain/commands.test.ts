@@ -189,3 +189,28 @@ describe('frases do dia a dia', () => {
     },
   )
 })
+
+describe('desfazer', () => {
+  it.each([
+    'desfaz',
+    'Jarvis, desfaz isso',
+    'desfazer a última ação',
+    'desfaça o último lançamento, por favor',
+    'volta atrás',
+    'desfaz o que eu fiz',
+  ])('%s', (text) => {
+    expect(read(text)).toEqual({ kind: 'call', tool: 'undo_last', args: {} })
+  })
+
+  // Só a última ação pode ser desfeita: pedir outra coisa não vira "desfaz a última".
+  it.each([
+    'não desfaz',
+    'desfaz o uber',
+    'desfaz o gasto de ontem',
+    'desfaz as duas últimas',
+    'como desfaz?',
+    'volta',
+  ])('não entende: %s', (text) => {
+    expect(read(text).kind).toBe('not_understood')
+  })
+})

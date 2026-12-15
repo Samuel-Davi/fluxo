@@ -110,41 +110,48 @@ async function revert(
   }
 }
 
+/** A ação mais recente que ainda pode ser desfeita. */
+export function lastUndoable(tx: Tx, userId: string) {
+  return tx.auditLog.findFirst({
+    where: {
+      userId,
+      undoneAt: null,
+      action: { in: ['create', 'update', 'delete'] },
+      entityType: {
+        in: [
+          'Transaction',
+          'Installment',
+          'Settlement',
+          'RecurringRule',
+          'Invoice',
+          'FloatDeposit',
+          'Classification',
+        ],
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  })
+}
+
+export async function undoLastIn(tx: Tx, userId: string) {
+  const last = await lastUndoable(tx, userId)
+  if (!last) throw new AppError(404, 'NOTHING_TO_UNDO', 'Não há nada para desfazer.')
+
+  const entry = {
+    action: last.action as Undoable['action'],
+    entityType: last.entityType as Undoable['entityType'],
+    entityId: last.entityId,
+  }
+  await revert(tx, userId, entry, last.payload)
+  // O estado guardado pode ter um vencimento que a fatura já não tem.
+  await syncDueDates(tx, userId)
+  await tx.auditLog.update({ where: { id: last.id }, data: { undoneAt: new Date() } })
+  const log: AuditEntry = { ...entry, action: 'undo', payload: { auditLogId: last.id } }
+  await audit(tx, userId, log)
+  return { undone: true, ...entry }
+}
+
 /** Reverte a ação mais recente que ainda não foi desfeita. */
 export function undoLast(prisma: PrismaClient, userId: string) {
-  return inUserTransaction(prisma, userId, async (tx) => {
-    const last = await tx.auditLog.findFirst({
-      where: {
-        userId,
-        undoneAt: null,
-        action: { in: ['create', 'update', 'delete'] },
-        entityType: {
-          in: [
-            'Transaction',
-            'Installment',
-            'Settlement',
-            'RecurringRule',
-            'Invoice',
-            'FloatDeposit',
-            'Classification',
-          ],
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    })
-    if (!last) throw new AppError(404, 'NOTHING_TO_UNDO', 'Não há nada para desfazer.')
-
-    const entry = {
-      action: last.action as Undoable['action'],
-      entityType: last.entityType as Undoable['entityType'],
-      entityId: last.entityId,
-    }
-    await revert(tx, userId, entry, last.payload)
-    // O estado guardado pode ter um vencimento que a fatura já não tem.
-    await syncDueDates(tx, userId)
-    await tx.auditLog.update({ where: { id: last.id }, data: { undoneAt: new Date() } })
-    const log: AuditEntry = { ...entry, action: 'undo', payload: { auditLogId: last.id } }
-    await audit(tx, userId, log)
-    return { undone: true, ...entry }
-  })
+  return inUserTransaction(prisma, userId, (tx) => undoLastIn(tx, userId))
 }
