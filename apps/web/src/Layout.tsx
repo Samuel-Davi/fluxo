@@ -1,22 +1,43 @@
 import { Suspense, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import { useAuth } from './auth/AuthContext.js'
 import { useHideValues } from './ui/hideValues.js'
 import { Icon, type IconName } from './ui/Icon.js'
 import { useTheme } from './ui/theme.js'
 
-const TABS: { to: string; label: string; title: string; icon: IconName }[] = [
-  { to: '/', label: 'Início', title: 'Seu Fluxo', icon: 'home' },
-  { to: '/faturas', label: 'Faturas', title: 'Faturas', icon: 'invoice' },
-  { to: '/analise', label: 'Análise', title: 'Análise', icon: 'chart' },
-  { to: '/gasto', label: 'Novo gasto', title: 'Novo gasto', icon: 'plus' },
-  { to: '/gastos', label: 'Gastos', title: 'Gastos', icon: 'list' },
-  { to: '/entradas', label: 'Entradas', title: 'Entradas', icon: 'income' },
-  { to: '/cofrinhos', label: 'Cofrinhos', title: 'Cofrinhos', icon: 'piggy' },
+type Tab = {
+  to: string
+  label: string
+  icon: IconName
+  /** Outras rotas em que a aba fica marcada. */
+  also?: string[]
+  /** Só na barra lateral do computador; no celular cabem cinco abas. */
+  wide?: boolean
+}
+
+const TABS: Tab[] = [
+  { to: '/', label: 'Início', icon: 'home' },
+  { to: '/faturas', label: 'Faturas', icon: 'invoice' },
+  { to: '/analise', label: 'Análise', icon: 'chart', wide: true },
+  { to: '/gasto', label: 'Novo gasto', icon: 'plus' },
+  { to: '/gastos', label: 'Extrato', icon: 'list', also: ['/entradas'] },
+  { to: '/cofrinhos', label: 'Caixinhas', icon: 'piggy' },
 ]
 
-// Telas fora da navegação de baixo.
-const PAGES: Record<string, string> = {
+// Gastos e entradas são a mesma aba; o seletor no topo troca entre os dois.
+const MOVES = [
+  { to: '/gastos', label: 'Gastos' },
+  { to: '/entradas', label: 'Entradas' },
+]
+
+const TITLES: Record<string, string> = {
+  '/': 'Seu Fluxo',
+  '/faturas': 'Faturas',
+  '/analise': 'Análise',
+  '/gasto': 'Novo gasto',
+  '/gastos': 'Extrato',
+  '/entradas': 'Extrato',
+  '/cofrinhos': 'Caixinhas',
   '/cadastros': 'Cadastros',
   '/classificar': 'Classificar gastos',
 }
@@ -28,7 +49,7 @@ export function Layout() {
   const { dark, toggle: toggleTheme } = useTheme()
   const { pathname } = useLocation()
   const [error, setError] = useState('')
-  const title = PAGES[pathname] ?? TABS.find((tab) => tab.to === pathname)?.title ?? 'Fluxo'
+  const title = TITLES[pathname] ?? 'Fluxo'
 
   return (
     <>
@@ -66,6 +87,19 @@ export function Layout() {
       </header>
       <main className="app">
         {error && <p role="alert">{error}</p>}
+        {MOVES.some((move) => move.to === pathname) && (
+          <nav className="switch" aria-label="Extrato">
+            {MOVES.map((move) => (
+              <Link
+                key={move.to}
+                to={move.to}
+                aria-current={move.to === pathname ? 'page' : undefined}
+              >
+                {move.label}
+              </Link>
+            ))}
+          </nav>
+        )}
         <div key={pathname} className="screen">
           <Suspense fallback={<p role="status">Carregando…</p>}>
             <Outlet />
@@ -75,12 +109,18 @@ export function Layout() {
       <nav className="tabs" aria-label="Principal">
         <strong className="sidebar-name">Fluxo</strong>
         {TABS.map((tab) => (
-          <NavLink key={tab.to} to={tab.to} end title={tab.label}>
+          <Link
+            key={tab.to}
+            to={tab.to}
+            title={tab.label}
+            className={tab.wide ? 'wide' : undefined}
+            aria-current={tab.to === pathname || tab.also?.includes(pathname) ? 'page' : undefined}
+          >
             <span>
               <Icon name={tab.icon} />
             </span>
             <b>{tab.label}</b>
-          </NavLink>
+          </Link>
         ))}
       </nav>
     </>
