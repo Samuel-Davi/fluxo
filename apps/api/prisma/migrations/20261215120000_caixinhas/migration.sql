@@ -202,6 +202,18 @@ WHERE q."open"
 GROUP BY q."userId", q."invoiceId", c."name", i."dueDate";
 
 DROP TABLE "_quitacao";
+
+-- 4. O histórico: as ações dos cofrinhos antigos apontam para registros que já não existem e
+-- deixam de poder ser desfeitas. O pagamento de fatura esquece o cofrinho do float, mas continua
+-- podendo ser desfeito (volta a fatura e as quitações).
+UPDATE "AuditLog"
+SET "undoneAt" = now()
+WHERE "entityType" = 'SavingsBox' AND "undoneAt" IS NULL
+    AND "action" IN ('create', 'update', 'delete');
+
+UPDATE "AuditLog"
+SET "payload" = "payload" - 'savingsBox'
+WHERE "entityType" = 'Invoice' AND jsonb_typeof("payload") = 'object' AND "payload" ? 'savingsBox';
 -- copy:end
 
 -- DropForeignKey

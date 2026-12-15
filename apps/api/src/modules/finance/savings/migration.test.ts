@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createPrismaClient } from '../../../core/db/prisma.js'
 import { createTestUser, resetDb, TEST_DATABASE_URL } from '../../../test/db.js'
 import { todayIn } from '../domain/calendar.js'
+import { lastUndoable, undoLast } from '../undo/undo.repository.js'
 
 // Os trechos marcados das migrations que convertem dados. As migrations já rodaram sobre o banco
 // vazio; aqui o mesmo SQL roda sobre dados de verdade. O que já saiu do schema (a tabela
@@ -439,6 +440,123 @@ describe('20261215120000_caixinhas: cofrinhos viram caixinhas com partes', () =>
         invoiceId: invoice.id,
       },
     ])
+  })
+
+  it('o desfazer continua funcionando com as entradas antigas do histórico', async () => {
+    const user = await createTestUser(prisma, {
+      email: 'historico@example.com',
+      password: 'senha-fake-123',
+    })
+    const userId = user.id
+    const me = await prisma.person.create({ data: { userId, name: 'Eu', isSelf: true } })
+    const card = await prisma.card.create({
+      data: { userId, name: 'Cartão A', closingDay: 1, dueDay: 8 },
+    })
+    const invoice = await prisma.invoice.create({
+      data: {
+        userId,
+        cardId: card.id,
+        closingDate: new Date(shift(today, -20)),
+        dueDate: new Date(shift(today, -13)),
+        status: 'PAID',
+        paidAt: new Date(shift(today, -13)),
+      },
+    })
+    const transaction = await prisma.transaction.create({
+      data: {
+        userId,
+        kind: 'CARD_EXPENSE',
+        description: 'Compra fictícia',
+        totalCents: 3_000,
+        purchaseDate: new Date(shift(today, -25)),
+        cardId: card.id,
+        installments: {
+          create: {
+            number: 1,
+            amountCents: 3_000,
+            dueDate: invoice.dueDate,
+            invoiceId: invoice.id,
+            shares: { create: { personId: me.id, amountCents: 3_000 } },
+          },
+        },
+      },
+      include: { installments: { include: { shares: true } } },
+    })
+    const paidSettlement = await prisma.settlement.create({
+      data: {
+        shareId: transaction.installments[0]!.shares[0]!.id,
+        amountCents: 3_000,
+        paidOn: invoice.dueDate,
+        note: 'Fatura paga',
+      },
+    })
+    // Os cofrinhos de antes: o do float da fatura (arquivado pelo pagamento) e um solto.
+    const [{ id: floatBoxId }] = await prisma.$queryRaw<{ id: string }[]>`
+      INSERT INTO "SavingsBox" ("id", "userId", "name", "amountCents", "updatedOn", "invoiceId", "archivedAt")
+      VALUES (gen_random_uuid()::text, ${userId}, 'Float Cartão A', 0, '2026-12-01', ${invoice.id}, now())
+      RETURNING "id"`
+    const [{ id: looseBoxId }] = await prisma.$queryRaw<{ id: string }[]>`
+      INSERT INTO "SavingsBox" ("id", "userId", "name", "amountCents", "updatedOn")
+      VALUES (gen_random_uuid()::text, ${userId}, 'Reserva', 9000, '2026-12-02')
+      RETURNING "id"`
+    // O histórico do PR #20: pagar a fatura (com o cofrinho do float), criar e alterar cofrinho.
+    const at = (minutes: number) => new Date(Date.now() - (10 - minutes) * 60_000)
+    await prisma.auditLog.createMany({
+      data: [
+        {
+          userId,
+          source: 'APP',
+          entityType: 'Invoice',
+          entityId: invoice.id,
+          action: 'update',
+          payload: {
+            settlementIds: [paidSettlement.id],
+            savingsBox: {
+              id: floatBoxId,
+              amountCents: 3_000,
+              updatedOn: '2026-11-30',
+              archivedAt: null,
+            },
+          },
+          createdAt: at(1),
+        },
+        {
+          userId,
+          source: 'APP',
+          entityType: 'SavingsBox',
+          entityId: looseBoxId,
+          action: 'create',
+          createdAt: at(2),
+        },
+        {
+          userId,
+          source: 'APP',
+          entityType: 'SavingsBox',
+          entityId: looseBoxId,
+          action: 'update',
+          payload: {
+            name: 'Reserva',
+            accountId: null,
+            amountCents: 8000,
+            updatedOn: '2026-12-01',
+            note: null,
+            archivedAt: null,
+          },
+          createdAt: at(3),
+        },
+      ],
+    })
+
+    await run(copySql('20261215120000_caixinhas'))
+
+    // As ações dos cofrinhos antigos já não podem ser desfeitas; o pagamento ainda pode.
+    expect(await undoLast(prisma, userId)).toMatchObject({ entityType: 'Invoice' })
+    expect(await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } })).toMatchObject({
+      status: 'OPEN',
+      paidAt: null,
+    })
+    expect(await prisma.settlement.count()).toBe(0)
+    expect(await prisma.$transaction((tx) => lastUndoable(tx, userId))).toBeNull()
   })
 })
 
