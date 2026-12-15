@@ -12,6 +12,7 @@ import {
   knownAt,
   plain,
   readCard,
+  readAmount,
   readDate,
   set,
   spoken,
@@ -21,6 +22,7 @@ import {
   wordAt,
   type Token,
 } from './phrase.js'
+import { interpretPayment } from './payments.js'
 import { interpretQuery } from './queries.js'
 import { isNumberWord, parseCents } from './spoken.js'
 
@@ -40,7 +42,6 @@ const VERBS = set(
 const NOUNS = set('gasto compra despesa')
 const ARTICLES = set('um uma o a novo nova')
 const OTHER_OBJECTS = set('entrada receita cartao pessoa tarefa categoria projeto lembrete')
-const MONEY = set('r$ reais real centavo centavos')
 const INSTALLMENT = set('vezes vez x parcelas parcela')
 /** Onde começa o pedido; null quando a frase não pede para lançar um gasto. */
 function readHead(tokens: Token[]): boolean {
@@ -100,45 +101,6 @@ function readInstallments(tokens: Token[]): { installments?: number } | null {
   return { installments: count }
 }
 
-/** Trechos seguidos de números e palavras de dinheiro, como "dez e noventa" ou "R$ 10,98". */
-function numberRuns(tokens: Token[]): [number, number][] {
-  const fits = (i: number) => {
-    const token = tokens[i]
-    return !!token && !token.used && (isNumber(token.word) || MONEY.has(token.word))
-  }
-  const runs: [number, number][] = []
-  for (let start = 0; start < tokens.length; start++) {
-    if (!fits(start)) continue
-    let end = start + 1
-    for (;;) {
-      if (fits(end)) end++
-      else if (['e', 'com'].includes(wordAt(tokens, end)) && fits(end + 1)) end += 2
-      else break
-    }
-    runs.push([start, end])
-    start = end - 1
-  }
-  return runs
-}
-
-/** O valor, quando só um número da frase pode ser ele. */
-function readAmount(tokens: Token[]): number | undefined {
-  const marked = (run: Token[]) => run.some((t) => MONEY.has(t.word) || /\d[.,]\d/.test(t.word))
-  // "um lanche": artigo, não o número um.
-  const runs = numberRuns(tokens).filter(([from, to]) => {
-    return to - from > 1 || !['um', 'uma'].includes(wordAt(tokens, from))
-  })
-  const withMoney = runs.filter(([from, to]) => marked(tokens.slice(from, to)))
-  const candidates = withMoney.length > 0 ? withMoney : runs
-  if (candidates.length !== 1) return undefined
-
-  const [from, to] = candidates[0]!
-  const cents = parseCents(textOf(tokens.slice(from, to)))
-  if (cents === null) return undefined
-  use(tokens, from, to)
-  return cents
-}
-
 /** O que ninguém usou, trecho a trecho, sem as palavras de ligação nas pontas. */
 function readDescription(tokens: Token[]): string | undefined {
   const segments: Token[][] = [[]]
@@ -171,6 +133,8 @@ export function interpretFinance(text: string, context: Context): Interpretation
   // Pergunta sobre gastos é leitura: não grava nada.
   const query = interpretQuery(tokens, context)
   if (query) return query
+  const payment = interpretPayment(text, tokens, context)
+  if (payment) return payment
 
   // Outra pergunta ou data com barra: nada vira proposta.
   if (text.includes('?') || /\d\s*\/\s*\d/.test(text)) return refused

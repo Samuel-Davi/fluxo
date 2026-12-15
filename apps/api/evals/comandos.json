@@ -261,5 +261,34 @@
         "month": "2026-04"
       }
     }
+  },
+  {
+    "text": "a Ana me pagou 30 reais",
+    "expect": {
+      "tool": "settle_share",
+      "args": {
+        "person": "Ana",
+        "amountCents": 3000
+      }
+    }
+  },
+  {
+    "text": "o bruno me mandou 25 no pix",
+    "expect": {
+      "tool": "settle_share",
+      "args": {
+        "person": "Bruno",
+        "amountCents": 2500
+      }
+    }
+  },
+  {
+    "text": "dá baixa no que a Ana me devia",
+    "expect": {
+      "tool": "settle_share",
+      "args": {
+        "person": "Ana"
+      }
+    }
   }
 ]

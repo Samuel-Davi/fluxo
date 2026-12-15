@@ -80,7 +80,9 @@ async function revert(
     await tx.recurringRule.update({ where: { id: entityId }, data: { active: false } })
   } else if (entityType === 'Settlement') {
     if (action === 'create') {
-      await tx.settlement.delete({ where: { id: entityId } })
+      // Um pagamento repartido pelo assistente registra todas as quitações dele.
+      const ids = (payload as { ids?: string[] } | null)?.ids ?? [entityId]
+      await tx.settlement.deleteMany({ where: { id: { in: ids } } })
     } else {
       const before = payload as {
         shareId: string

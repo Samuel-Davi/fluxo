@@ -3,7 +3,7 @@
  * Cada parte reconhecida marca as palavras que usou.
  */
 import type { Named } from '../../../core/agent/registry.js'
-import { isNumberWord, parseDate } from './spoken.js'
+import { isNumberWord, parseCents, parseDate } from './spoken.js'
 
 export type Token = { raw: string; word: string; used: boolean }
 
@@ -111,4 +111,45 @@ export function readCard(
   }
   use(tokens, from, start + name.length)
   return name.length > 0 ? spoken(name) : undefined
+}
+
+export const MONEY = set('r$ reais real centavo centavos')
+
+/** Trechos seguidos de números e palavras de dinheiro, como "dez e noventa" ou "R$ 10,98". */
+function numberRuns(tokens: Token[]): [number, number][] {
+  const fits = (i: number) => {
+    const token = tokens[i]
+    return !!token && !token.used && (isNumber(token.word) || MONEY.has(token.word))
+  }
+  const runs: [number, number][] = []
+  for (let start = 0; start < tokens.length; start++) {
+    if (!fits(start)) continue
+    let end = start + 1
+    for (;;) {
+      if (fits(end)) end++
+      else if (['e', 'com'].includes(wordAt(tokens, end)) && fits(end + 1)) end += 2
+      else break
+    }
+    runs.push([start, end])
+    start = end - 1
+  }
+  return runs
+}
+
+/** O valor, quando só um número da frase pode ser ele. */
+export function readAmount(tokens: Token[]): number | undefined {
+  const marked = (run: Token[]) => run.some((t) => MONEY.has(t.word) || /\d[.,]\d/.test(t.word))
+  // "um lanche": artigo, não o número um.
+  const runs = numberRuns(tokens).filter(([from, to]) => {
+    return to - from > 1 || !['um', 'uma'].includes(wordAt(tokens, from))
+  })
+  const withMoney = runs.filter(([from, to]) => marked(tokens.slice(from, to)))
+  const candidates = withMoney.length > 0 ? withMoney : runs
+  if (candidates.length !== 1) return undefined
+
+  const [from, to] = candidates[0]!
+  const cents = parseCents(textOf(tokens.slice(from, to)))
+  if (cents === null) return undefined
+  use(tokens, from, to)
+  return cents
 }

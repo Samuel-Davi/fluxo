@@ -284,6 +284,7 @@ export async function settleShareIn(
   userId: string,
   shareId: string,
   input: CreateSettlementInput,
+  { record = true } = {}, // quem quita várias de uma vez registra uma ação só
 ) {
   const share = await tx.share.findFirst({
     where: { id: shareId, installment: { transaction: { userId, deletedAt: null } } },
@@ -303,11 +304,13 @@ export async function settleShareIn(
       note: input.note || null,
     },
   })
-  await audit(tx, userId, {
-    entityType: 'Settlement',
-    entityId: settlement.id,
-    action: 'create',
-  })
+  if (record) {
+    await audit(tx, userId, {
+      entityType: 'Settlement',
+      entityId: settlement.id,
+      action: 'create',
+    })
+  }
   return { ...settlement, remainingCents: totals!.missingCents - input.amountCents }
 }
 
