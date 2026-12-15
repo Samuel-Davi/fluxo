@@ -10,6 +10,7 @@ import {
   messageResponse,
 } from '@fluxo/shared'
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
+import type { PrismaClient } from '../../generated/prisma/client.js'
 import type { Tx } from '../db/transaction.js'
 import type { Context, Fields, Interpreter } from './interpreter.js'
 import { cancelPending, confirmPending, runTool, type AgentDeps } from './pending.js'
@@ -22,6 +23,8 @@ export type Assistant = {
   interpret: Interpreter
   /** Fica gravado na pendência: qual interpretador propôs a escrita. */
   interpreterName: string
+  /** Põe os dados do módulo em dia antes de o assistente lê-los. */
+  refresh?: (prisma: PrismaClient, userId: string) => Promise<void>
 }
 
 const notUnderstood = (fields: Fields) => ({
@@ -36,6 +39,9 @@ export const commandRoutes: FastifyPluginCallbackZod<{ assistant: Assistant }> =
   done,
 ) => {
   app.addHook('preHandler', app.authenticate)
+  app.addHook('preHandler', async (request) => {
+    await assistant.refresh?.(app.prisma, request.user.id)
+  })
   const tags = ['agent']
   const deps: AgentDeps = { prisma: app.prisma, tools: assistant.tools, today: assistant.today }
 

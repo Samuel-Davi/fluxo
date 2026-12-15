@@ -2,13 +2,17 @@
 import type { Assistant } from '../../core/agent/command.routes.js'
 import { createRegistry } from '../../core/agent/registry.js'
 import { interpretFinance } from './domain/commands.js'
+import { launchDue } from './recurring/recurring.repository.js'
 import { today } from './refs.js'
 import { createCardExpense } from './tools/create-card-expense.js'
+import { invoiceSummary } from './tools/invoice-summary.js'
 import { listExpensesTool } from './tools/list-expenses.js'
 
 export const financeAssistant: Assistant = {
-  tools: createRegistry([createCardExpense, listExpensesTool]),
+  tools: createRegistry([createCardExpense, listExpensesTool, invoiceSummary]),
   today,
+  // Sem job agendado: o gasto constante que venceu é lançado antes de o assistente responder.
+  refresh: launchDue,
   async context(tx, userId) {
     const active = { where: { userId, archivedAt: null }, select: { name: true, aliases: true } }
     return {

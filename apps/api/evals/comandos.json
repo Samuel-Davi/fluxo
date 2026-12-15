@@ -234,5 +234,32 @@
         "to": "2026-03-31"
       }
     }
+  },
+  {
+    "text": "quanto está a fatura do nubank?",
+    "expect": {
+      "tool": "get_invoice_summary",
+      "args": {
+        "card": "Nubank"
+      }
+    }
+  },
+  {
+    "text": "jarvis, quanto falta pagar da fatura do bb",
+    "expect": {
+      "tool": "get_invoice_summary",
+      "args": {
+        "card": "Banco do Brasil"
+      }
+    }
+  },
+  {
+    "text": "me mostra a fatura do mês que vem",
+    "expect": {
+      "tool": "get_invoice_summary",
+      "args": {
+        "month": "2026-04"
+      }
+    }
   }
 ]

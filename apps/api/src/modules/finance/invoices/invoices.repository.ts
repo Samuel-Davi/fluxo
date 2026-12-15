@@ -139,7 +139,7 @@ function toInvoice(row: InvoiceRow, personId?: string) {
 
 // A lista só precisa dos totais: a soma é feita no banco, sem carregar parcelas nem partes
 // (com dezenas de milhares delas o Postgres recusa a consulta, P2029).
-export async function listInvoices(prisma: PrismaClient, userId: string, cardId?: string) {
+export async function listInvoices(prisma: Tx | PrismaClient, userId: string, cardId?: string) {
   const invoices = await prisma.invoice.findMany({
     where: { userId, ...(cardId && { cardId }), installments: { some: live } },
     orderBy: listOrder,

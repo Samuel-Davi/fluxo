@@ -3,9 +3,9 @@ import { z } from 'zod'
 import type { ReadTool } from '../../../core/agent/registry.js'
 import { dayInMonth } from '../domain/calendar.js'
 import { descriptionKey } from '../domain/classification.js'
-import { matchName } from '../domain/match.js'
 import { searchIds } from '../transactions/expenses.repository.js'
 import { toDate, type Tx } from '../write.js'
+import { findCard } from './find-card.js'
 
 const args = z.object({
   merchant: z.string().trim().min(1).max(60).optional(), // categoria, loja ou descrição
@@ -48,15 +48,6 @@ function periodLabel(from: string | undefined, to: string | undefined, today: st
   if (from === monthOf(today).from) return 'Neste mês'
   if (from === monthOf(today, -1).from) return 'No mês passado'
   return `Em ${monthName.format(toDate(from))}`
-}
-
-/** O cartão citado, ou a frase que explica por que não deu para saber qual. */
-async function findCard(tx: Tx, userId: string, said: string) {
-  const cards = await tx.card.findMany({ where: { userId, archivedAt: null } })
-  const found = matchName(said, cards)
-  if (found.kind === 'one') return found.item
-  if (found.kind === 'none') return `Não achei o cartão "${said}".`
-  return `Há mais de um cartão assim: ${found.items.map((c) => c.name).join(', ')}. Diga qual.`
 }
 
 /**
