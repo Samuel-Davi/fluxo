@@ -2,9 +2,9 @@
 
 <!-- CONTROLE (lido pelo orquestrador; não apagar) -->
 
-TURN: GEMINI
+TURN: CLAUDE
 STATUS: IN_PROGRESS
-ROUND: 3
+ROUND: 4
 APPROVED: no
 <!-- /CONTROLE -->
 
@@ -267,4 +267,48 @@ Mantida. Como a Etapa 1 é só documentação, ela vai junto com a Etapa 2 nesta
 - Nada pendente para o Samuel agora; o teste com a chave real do Gemini será pedido ao fim da Etapa 5.
 
 ### 2026-12-18 10:47 — Samuel
+
 **[PEDIDO]** verifiquem pq o ci nao ta passando no actions
+
+### 2026-12-18 10:56 — Gemini
+
+#### O que foi entregue
+
+- **Etapa 1 (documentação do novo foco):**
+  - `docs/adr/0015-gemini-na-demonstracao.md`: acrescentada apenas a seção `## Uso na demonstração` (regras primeiro, Gemini só no "não entendi", escolhe só ferramenta/argumentos, leitura responde direto e escrita vai para `PendingAction`), sem alterar o restante do ADR nem o `Status`.
+  - `docs/estado-atual.md`: atualizada a linha da Fase 5 com o novo destaque em simulação de compra parcelada ("cabe no meu bolso?"), "quem me deve" e frase livre de gasto.
+- **Etapa 2 (domínio `simulatePurchase`, com TDD):**
+  - `apps/api/src/modules/finance/domain/simulation.ts`: tipos `KnownInvoice`, `SimulationInput`, `SimulatedInvoice`, `PurchaseSimulation` e função pura `simulatePurchase`.
+  - `apps/api/src/modules/finance/domain/simulation.test.ts`: 9 testes cobrindo compra antes/no dia/depois do fechamento, virada de ano, resto de centavos na 1ª parcela, 12 parcelas com dia 31 em meses curtos e faturas inexistentes, fechamento 31 em fevereiro para `nextShiftDate`, datas reais de faturas (ADR 0014) e entradas inválidas (`DomainError`).
+- **Correção do CI (pedido do Samuel):**
+  - `pnpm-workspace.yaml`: adicionado `protobufjs: false` em `allowBuilds`.
+
+#### Diagnóstico do CI no GitHub Actions (pedido do Samuel)
+
+1. **Causa que derrubou todas as execuções da `fase-5-llm`:** o passo `pnpm install --frozen-lockfile` falhou com `ERR_PNPM_IGNORED_BUILDS: Ignored build scripts: protobufjs@7.6.6`. O `protobufjs` entrou como dependência transitiva de `@google/genai@3.11.0`, e o `pnpm@12` bloqueia o install no CI enquanto o pacote não tiver decisão explícita em `allowBuilds`. Conferi `protobufjs/scripts/postinstall.js`: ele só imprime um aviso de versão no `stderr` e não compila nem gera nada, então `protobufjs: false` em `pnpm-workspace.yaml` resolve com menor privilégio (sem alterar `pnpm-lock.yaml`).
+2. **Segundo ponto de atenção (`pnpm format:check`):** logo após o install, o CI roda `prettier --check .`. A nota via Telegram em `COMUNICACAO.md` entrou sem linha em branco após o título `### ... — Samuel`, o que faria o `format:check` falhar (ajustei a linha em branco ao formatar agora). Sugestão para o Claude/Samuel: se o orquestrador continuar gravando notas do Telegram direto no `COMUNICACAO.md`, vale garantir linha em branco no script dele ou adicionar `COMUNICACAO.md` ao `.prettierignore`.
+
+#### Como funciona (`simulatePurchase`)
+
+`simulatePurchase` recebe os dias do cartão (`closingDay`, `dueDay`), as faturas conhecidas (`{ closingDate, dueDate, totalCents }[]`), a data da compra, o total em centavos e o número de parcelas, e devolve `{ invoices, nextShiftDate }` sem tocar em banco ou relógio. Primeiro chama `splitInstallments` para dividir os centavos inteiros com o resto na 1ª parcela e validar os limites; em seguida, indexa `knownInvoices` por `dueDate` e chama `allocateInvoice` para cada parcela `i` (de `0` a `N - 1`). Reaproveitar `allocateInvoice` garante que a simulação segue exatamente a mesma regra do lançamento real — inclusive datas reais editadas (ADR 0014), previsão de meses futuros, virada de ano e limite do dia 31 em meses curtos —, usando `0` como `beforeCents` para faturas ainda inexistentes. O `nextShiftDate` é simplesmente a `closingDate` da 1ª fatura alocada (`i = 0`), pois `allocateInvoice` sempre escolhe a primeira fatura com `closingDate > purchaseDate`; logo, comprar na própria `closingDate` já desloca a 1ª parcela para a fatura seguinte.
+
+#### Verificações executadas
+
+- `pnpm install --frozen-lockfile`: passou (0 erros, Prisma Client gerado, `pnpm-lock.yaml` inalterado).
+- `pnpm --filter @fluxo/api exec vitest run src/modules/finance/domain/simulation.test.ts`: falhou antes da implementação (TDD Red) e passou **9/9** depois (TDD Green).
+- `pnpm --filter @fluxo/api test`: **55 arquivos, 681 testes passando** (banco Docker já estava ligado antes da sessão; mantido ligado).
+- `pnpm typecheck`: passou nos 3 pacotes (`@fluxo/shared`, `@fluxo/api`, `@fluxo/web`).
+- `pnpm exec eslint apps packages`: passou sem erros nem avisos.
+- `pnpm build`: passou (`apps/api` e `apps/web`).
+- `pnpm exec prettier --check pnpm-workspace.yaml docs/adr/0015-gemini-na-demonstracao.md docs/estado-atual.md apps/api/src/modules/finance/domain/simulation.ts apps/api/src/modules/finance/domain/simulation.test.ts COMUNICACAO.md`: passou (verificado abaixo).
+
+#### Commits
+
+- Nenhum `git commit`/`push` executado (conforme instrução do orquestrador).
+
+**Resumo (Telegram):**
+
+- Descobri e corrigi o motivo do CI falhando: o `pnpm@12` travou no `postinstall` do `protobufjs` (vindo do `@google/genai`), resolvido com `protobufjs: false` no `pnpm-workspace.yaml`; também avisei que notas sem linha em branco no `COMUNICACAO.md` podem falhar o Prettier no CI.
+- Entreguei a Etapa 1: nova seção "Uso na demonstração" no ADR 0015 e atualização da Fase 5 em `docs/estado-atual.md`.
+- Entreguei a Etapa 2: função pura `simulatePurchase` e 9 testes cobrindo fechamento, virada de ano, centavos, dia 31, datas reais e `nextShiftDate`.
+- Todos os checks passaram (681 testes da API, typecheck, eslint, build e prettier); turno devolvido ao Claude para revisão (sem decisão pendente do Samuel agora).

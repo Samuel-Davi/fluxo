@@ -8,16 +8,16 @@ Inventário de 15/12/2026, na `main` depois do PR #22 (commit `aad23e5`). O inve
 
 ## 1. Por fase
 
-| Fase                        | Situação                                                                                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0 — Decisões e base         | Feita. O 0.5 segue desmarcado só pelo critério de saber explicar Transaction, Installment e Share de cabeça.                                     |
-| 1 — Login, cartões, pessoas | Fechada: autenticação com sessão deslizante, CI/CD, deploy da API no Render + Neon.                                                              |
-| 2 — Web instalável          | Fechada: React + Vite como PWA, publicada na Vercel com `/api/*` repassado para a API.                                                           |
-| 3 — Finanças completas      | Código na `main` (PR #6 e PRs #11 a #17). Falta conferir o fechamento com mais duas faturas reais (até agora, uma).                              |
-| Vitrine v1                  | README com diagrama, capturas fictícias e subida com um comando (PR #9). Falta o vídeo ou GIF, fixar o repositório e o currículo/LinkedIn (3.6). |
-| 4 — Comandos por regras     | Código na `main` (PR #19). Falta medir com frases novas e rodar a frase de referência no celular.                                                |
-| 5 — Demonstração com LLM    | Começou em 17/12/2026 (branch `fase-5-llm`): Gemini no plano gratuito (ADR 0015), env e trava do LLM com testes.                                 |
-| 6 — `jarvis-claps`          | Não começou. O model `ApiToken` existe no schema, sem rota nem escopos.                                                                          |
+| Fase                        | Situação                                                                                                                                                                                                                    |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 — Decisões e base         | Feita. O 0.5 segue desmarcado só pelo critério de saber explicar Transaction, Installment e Share de cabeça.                                                                                                                |
+| 1 — Login, cartões, pessoas | Fechada: autenticação com sessão deslizante, CI/CD, deploy da API no Render + Neon.                                                                                                                                         |
+| 2 — Web instalável          | Fechada: React + Vite como PWA, publicada na Vercel com `/api/*` repassado para a API.                                                                                                                                      |
+| 3 — Finanças completas      | Código na `main` (PR #6 e PRs #11 a #17). Falta conferir o fechamento com mais duas faturas reais (até agora, uma).                                                                                                         |
+| Vitrine v1                  | README com diagrama, capturas fictícias e subida com um comando (PR #9). Falta o vídeo ou GIF, fixar o repositório e o currículo/LinkedIn (3.6).                                                                            |
+| 4 — Comandos por regras     | Código na `main` (PR #19). Falta medir com frases novas e rodar a frase de referência no celular.                                                                                                                           |
+| 5 — Demonstração com LLM    | Em andamento na branch `fase-5-llm`: destaque em simulação de compra parcelada ("cabe no meu bolso?") e "quem me deve", além de frase livre de gasto, com Gemini no plano gratuito (ADR 0015). Passo 1 feito (env e trava). |
+| 6 — `jarvis-claps`          | Não começou. O model `ApiToken` existe no schema, sem rota nem escopos.                                                                                                                                                     |
 
 Fora do roteiro, já na `main`: gastos constantes (PR #11), datas reais da fatura e busca (PR #13), remover quitação (PR #15), análise de gastos e categorias (PR #17), caixinhas com partes, adiantamento e destino da quitação (PRs #20 e #21), aviso de vencimento no Início (PR #21) e a barra de baixo com cinco abas (PR #22).
 

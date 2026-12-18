@@ -36,3 +36,16 @@ usuário de `LLM_DEMO_EMAIL` e até `LLM_DAILY_LIMIT` chamadas por dia.
   porque passar do limite só gasta cota gratuita.
 - As ferramentas continuam as do registry, e toda escrita proposta pelo Gemini
   passa pela confirmação (`PendingAction`), como as das regras.
+
+## Uso na demonstração
+
+- As regras determinísticas vêm sempre antes; o Gemini só entra quando as regras
+  respondem "não entendi" e a trava libera a chamada.
+- O Gemini só escolhe uma ferramenta do registry e preenche os argumentos. O
+  backend valida a chamada, decide e calcula tudo — nenhum número mostrado ao
+  usuário sai do texto do modelo.
+- Em ferramentas de leitura (destaque: simulação de compra parcelada e "quem me
+  deve"), o texto devolvido pela própria ferramenta já é a resposta final, sem
+  nova chamada ao Gemini.
+- Em ferramentas de escrita (como frase livre de gasto), a chamada vira
+  `PendingAction` e só grava depois da confirmação do usuário.
