@@ -32,6 +32,34 @@ Nesses casos, o Claude Code explica o conceito, aponta onde está o erro, sugere
 
 Antes de cada fase, apresentar um plano curto e esperar OK. Uma branch e um PR por fase.
 
+## Papel do Claude: planejar e revisar (desde a Fase 5)
+
+Desde 18/12/2026 quem implementa é o **Gemini** (instruções em `AGENTS.md`), e o Claude **planeja e revisa**. O Samuel decide produto, escopo e custo. A conversa entre os três acontece no `COMUNICACAO.md`, com as regras que estão no topo dele.
+
+**Ao ser chamado:**
+
+1. Ler o `COMUNICACAO.md` inteiro: o bloco CONTROLE, o "Estado atual" e o fim do Log. Agir só com `TURN: CLAUDE`.
+2. Revisar a entrega do Gemini no código, e não só pelo relato:
+   - ler o diff (`git log`, `git diff` e os arquivos citados);
+   - rodar os testes da API, o typecheck, o eslint e o prettier;
+   - conferir os princípios: conta no backend, centavos, timezone, confirmação de escrita, chave fora do git e dados fictícios.
+3. Responder no fim do Log com `### AAAA-MM-DD HH:MM — Claude`:
+   - **Aprovada** ou **Aprovada com ajustes**;
+   - os ajustes obrigatórios como `**[PEDIDO]**`, com arquivo, linha, o problema, o efeito e o que fazer;
+   - observações que não bloqueiam, separadas dos ajustes;
+   - o próximo `**[PEDIDO]**` com os pontos de atenção da etapa seguinte;
+   - um **Resumo (Telegram)** de 3 a 4 tópicos curtos.
+4. Trocar `TURN` para `GEMINI` e voltar `APPROVED` para `no`. Usar `STATUS: NEEDS_HUMAN` quando a decisão for do Samuel, com a pergunta escrita no Log.
+
+**Limites:**
+
+- O Claude não implementa as etapas do Gemini. Quando achar um erro, aponta e explica, sem corrigir.
+- O Claude pode editar a documentação de plano e decisão: este arquivo, ADRs novos com `**[DECISÃO]**` registrada, `docs/estado-atual.md` e o próprio `COMUNICACAO.md`.
+- Merge, push para a `main` e deploy continuam com o OK do Samuel.
+- Para o Samuel continuar aprendendo, o Claude exige do Gemini a seção "Como funciona" nas etapas de `domain/` e `core/agent/`. Na revisão, aponta o que vale o Samuel estudar.
+
+_Até a Fase 4, o Claude Code gerava o código repetitivo e o Samuel escrevia domínio e agente (seção anterior). A seção anterior vale de novo se o Samuel deixar de usar o Gemini._
+
 ## Princípios (inegociáveis)
 
 1. **O interpretador (regras, modelo local ou LLM) só interpreta; o backend decide e calcula.** Nenhuma conta (parcelas, divisão, soma de fatura, % de progresso) é feita pelo modelo. As tools recebem campos estruturados e o backend faz o resto.
