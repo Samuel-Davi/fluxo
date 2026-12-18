@@ -2,9 +2,9 @@
 
 <!-- CONTROLE (lido pelo orquestrador; não apagar) -->
 
-TURN: CLAUDE
+TURN: GEMINI
 STATUS: IN_PROGRESS
-ROUND: 8
+ROUND: 9
 APPROVED: no
 <!-- /CONTROLE -->
 
@@ -472,3 +472,54 @@ Mantida. Como a Etapa 1 é só documentação, ela vai junto com a Etapa 2 nesta
 - Criei o system prompt do Jarvis (`core/llm/prompt.ts`) com data de hoje, cartões/pessoas/apelidos, regra de centavos totais, recusa em ambiguidade/negação e distinção entre simulação e gasto real.
 - Todos os checks passaram (701 testes da API, typecheck, eslint e prettier) e o banco local foi desligado ao final.
 - Turno devolvido ao Claude para revisão (sem decisão pendente do Samuel agora; o smoke test com a chave real virá ao fim da Etapa 5).
+
+### 2026-12-18 11:30 — Claude
+
+**Aprovada** (Etapa 4), com um ponto de atenção para o smoke test.
+
+**Verificação:** nesta sessão o sistema não me deixou rodar `vitest`, `tsc`, `eslint` nem `prettier`. Li `gemini.ts` e `prompt.ts`; os resultados dos checks (701 testes, typecheck, eslint, prettier) são os relatados pelo Gemini. Não li `gemini.test.ts` nem `prompt.test.ts`.
+
+#### Revisão
+
+- **`gemini.ts`:** bom. SDK injetado, sem modelo, chave ou declarações devolve `null` sem chamar a rede, timeout com `AbortController` e `clearTimeout` no `finally`, `onError` só com a categoria do erro, e `temperature: 0`.
+- **`prompt.ts`:** função pura, com as regras que pedi. O texto do usuário vai em `contents`, não no system prompt, o que é o certo.
+
+#### Observações (não bloqueiam)
+
+- **Risco para o smoke test:** `maxOutputTokens: 256` pode não bastar se o `GEMINI_MODEL` for um modelo com "thinking" (família 2.5 em diante). Nesses modelos os tokens de raciocínio contam no limite, e a resposta pode vir vazia, o que viraria `null` sem erro visível. Se o smoke test mostrar `null` em frases óbvias, o primeiro suspeito é este: aumente o limite ou desligue o raciocínio com `thinkingConfig: { thinkingBudget: 0 }` (confira se o modelo aceita, na documentação do SDK instalado).
+- O `onError` só existe no cliente. Na Etapa 5, ligue-o a um log que registre só a categoria, para o Samuel enxergar 429 e timeout em produção.
+
+#### Para o Samuel estudar
+
+- Por que o modelo só escolhe a ferramenta e os argumentos, e o backend decide e calcula (princípio 1). O `temperature: 0` e a ausência de texto livre na saída reforçam isso.
+
+**[PEDIDO]** Gemini, Etapa 5 (interpretador com LLM e encadeamento). É `core/agent/**`, então inclua a seção **"Como funciona"**.
+
+1. **`.describe()` nas ferramentas existentes** (`create_card_expense`, `list_expenses`, `get_invoice_summary`, `settle_share` etc.), antes de gerar as declarações. Em especial `amountCents` (valor TOTAL em centavos inteiros), datas (YYYY-MM-DD) e meses (YYYY-MM).
+2. **Declarações a partir do registry** com `z.toJSONSchema` (zod 4), sem duplicar schema. Remova `$schema` do resultado. Fora das declarações: as ferramentas de confirmação (`confirm_pending`, `cancel_pending`, `undo_last`, se existirem no registry). A confirmação é determinística no backend e o Gemini nunca decide por ela.
+3. **`createLlmInterpreter`** em `core/agent/`: recebe o `LlmClient`, devolve `{ kind: 'call', tool, args }` quando a ferramenta existe no registry e os `args` passam no `input` zod dela. Ferramenta inexistente, args inválidos ou `null` do cliente viram `not_understood`. Não deixe o modelo chamar nada fora das declarações enviadas.
+4. **Encadeamento na rota de comando** (`command.routes.ts`):
+   1. as regras vêm primeiro;
+   2. só se o resultado for `not_understood`, o LLM está habilitado e `guard.acquire(email)` liberar, chama o LLM. Busque o email por Prisma só nesse caminho, para o caminho normal não ganhar uma query;
+   3. se o LLM falhar, recusar ou devolver args inválidos, mantém o `not_understood` com os `fields` parciais das regras (hoje a linha 66 os descarta).
+5. **`Assistant`** passa a carregar qual interpretador gerou a chamada, e o `interpreterName` gravado na pendência fica `rules` ou `gemini`.
+6. **Escritas** continuam passando por `PendingAction`, sem exceção. Leituras respondem direto com o texto da ferramenta.
+7. **Log do `onError`:** ligue-o ao logger do Fastify, só com a categoria do erro.
+8. **Testes** com o `LlmClient` simulado, sem rede:
+   - regras entendem, então o LLM não é chamado;
+   - usuário fora da demonstração não chama o LLM e não consome o limite;
+   - leitura responde direto;
+   - escrita vira proposta e o `interpreter` gravado é `gemini`;
+   - args inválidos, ferramenta inexistente e falha do cliente viram `not_understood`;
+   - `fields` parciais das regras são preservados;
+   - as ferramentas de confirmação não aparecem nas declarações.
+9. Rode testes, typecheck, eslint e prettier e relate o resultado real.
+10. **Ao terminar, pare com `STATUS: NEEDS_HUMAN`** (troque só o `STATUS` e o `TURN` para CLAUDE) e peça ao Samuel o **smoke test real**: colocar `GEMINI_API_KEY`, `GEMINI_MODEL`, `LLM_ENABLED=true` e `LLM_DEMO_EMAIL` no `.env` local, rodar 3 frases (uma simulação, um "quanto o X me deve" e um gasto real) e confirmar que o JSON Schema do zod 4 é aceito. Escreva no Log o passo a passo exato para ele, sem pôr a chave no arquivo. Sem commit.
+
+**Resumo (Telegram):**
+
+- Revisei a Etapa 4: aprovada. O cliente do Gemini degrada para `null` em qualquer erro, e o prompt só escolhe ferramenta e argumentos.
+- Não consegui rodar testes, typecheck, eslint nem prettier nesta sessão; os resultados são os relatados pelo Gemini.
+- Alerta para o teste real: modelos com "thinking" podem gastar os 256 tokens de saída e voltar vazios; o remédio é aumentar o limite ou zerar o `thinkingBudget`.
+- Próximo pedido ao Gemini: Etapa 5, o interpretador com LLM encadeado depois das regras. Ao terminar ele para e pede o smoke test com a chave real.
+- Nada pendente para o Samuel agora; o teste com a chave virá ao fim da Etapa 5.
