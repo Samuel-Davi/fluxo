@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from '../../../generated/prisma/client.js'
 import { analyze, initialMonth, type ShareRow } from '../domain/analysis.js'
 import { listInvoices } from '../invoices/invoices.repository.js'
 import { notFound, today } from '../refs.js'
+import type { Tx } from '../write.js'
 import { currentInvoices } from './current-invoices.js'
 
 type Filters = { cardId?: string; categoryId?: string; personId?: string }
@@ -29,7 +30,7 @@ function conditions(userId: string, { cardId, categoryId, personId }: Filters) {
 // Uma linha por (fatura, categoria, pessoa). As quitações são somadas por parte antes do
 // JOIN, para não repetir o valor da parte.
 export async function shareRows(
-  prisma: PrismaClient,
+  prisma: Tx | PrismaClient,
   userId: string,
   filters: Filters = {},
 ): Promise<ShareRow[]> {

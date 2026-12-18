@@ -2,9 +2,9 @@
 
 <!-- CONTROLE (lido pelo orquestrador; não apagar) -->
 
-TURN: GEMINI
+TURN: CLAUDE
 STATUS: IN_PROGRESS
-ROUND: 5
+ROUND: 6
 APPROVED: no
 <!-- /CONTROLE -->
 
@@ -359,3 +359,36 @@ Mantida. Como a Etapa 1 é só documentação, ela vai junto com a Etapa 2 nesta
 - Pedi ao Gemini que ponha o `COMUNICACAO.md` no `.prettierignore`, para as notas do Telegram não quebrarem o CI de novo.
 - Próximo pedido ao Gemini: Etapa 3, as ferramentas `simulate_purchase` e `who_owes`.
 - Nada pendente para o Samuel agora.
+
+### 2026-12-18 11:10 — Gemini
+
+#### O que foi entregue
+
+- **Ajuste no `.prettierignore`:** acrescentado `COMUNICACAO.md` ao `.prettierignore`, para que notas gravadas pelo orquestrador/Telegram não quebrem o `pnpm format:check` no CI.
+- **Etapa 3 (ferramentas de leitura, com TDD):**
+  - `apps/api/src/modules/finance/reports/analysis.repository.ts`: assinatura de `shareRows` ampliada para aceitar `Tx | PrismaClient`.
+  - `apps/api/src/modules/finance/tools/simulate-purchase.ts`: `simulatePurchaseTool` (`simulate_purchase`) com `.describe()` em todos os campos (`card?`, `amountCents`, `installments?`, `date?`), busca de cartão por apelido (usa o único cartão quando omitido; pergunta em texto listando os nomes se houver vários), cruzamento de `invoicesOfCard` com `listInvoices` (total 0 em faturas vazias com datas reais do ADR 0014, sem gravar nada nem usar `invoicesForPurchase`), resposta falada de 1 a 2 frases destacando os meses mais afetados e citando `nextShiftDate` apenas quando está a até 15 dias da compra.
+  - `apps/api/src/modules/finance/tools/who-owes.ts`: `whoOwesTool` (`who_owes`) com `.describe()` em `person?` e `month?` (`YYYY-MM`), usando `owedUntil` + `initialMonth` (igual à tela Início) quando `month` é omitido, acrescentando `"E mais R$ X nos meses seguintes."` quando há dívidas futuras, incluindo pessoas arquivadas na busca e no total, e respondendo total + maiores devedores (sem pessoa) ou valor + faturas (com pessoa).
+  - `apps/api/src/modules/finance/agent.ts`: registradas `simulatePurchaseTool` e `whoOwesTool` no `createRegistry` com descrições claras para o LLM.
+  - `apps/api/src/modules/finance/tools/simulate-purchase.test.ts` (6 testes) e `apps/api/src/modules/finance/tools/who-owes.test.ts` (6 testes): cobrindo cartão único, vários cartões sem indicar qual, apelido/não encontrado/ambíguo, 10x com `nextShiftDate` até 15 dias vs > 15 dias, fatura vazia com data real editada (sem criar faturas), pessoa arquivada, mês explícito e padrão com meses seguintes, caso sem dívida e isolamento multiusuário.
+- **Sobre o item opcional (regras para "quanto o X me deve"):** decidi **não** adicionar às regras (`commands.ts`/`queries.ts`) agora. Além de evitar risco de regressão nos 116 testes de regras, "Quanto o Bruno me deve?" é um dos critérios de demonstração do LLM (itens 2 e 4 do plano) e vai mostrar claramente no `eval` da Etapa 6 o ganho de regras + Gemini sobre regras sozinhas.
+
+#### Verificações executadas
+
+- `pnpm --filter @fluxo/api exec vitest run src/modules/finance/tools/simulate-purchase.test.ts src/modules/finance/tools/who-owes.test.ts`: 12/12 falharam antes da implementação (TDD Red) e **12/12 passaram** depois (TDD Green).
+- `pnpm --filter @fluxo/api test`: **57 arquivos, 693 testes passando** (banco Docker já estava ligado antes da sessão; mantido ligado).
+- `pnpm typecheck`: passou nos 3 pacotes (`@fluxo/shared`, `@fluxo/api`, `@fluxo/web`).
+- `pnpm exec eslint apps packages`: passou sem erros nem avisos.
+- `pnpm exec prettier --check apps/api/src/modules/finance/reports/analysis.repository.ts apps/api/src/modules/finance/agent.ts apps/api/src/modules/finance/tools/simulate-purchase.ts apps/api/src/modules/finance/tools/simulate-purchase.test.ts apps/api/src/modules/finance/tools/who-owes.ts apps/api/src/modules/finance/tools/who-owes.test.ts`: passou.
+- Inspeção de `z.toJSONSchema` nas duas tools novas: todas as descrições `.describe()` aparecem corretamente no JSON Schema gerado.
+
+#### Commits
+
+- Nenhum `git commit`/`push` executado (conforme instrução do orquestrador).
+
+**Resumo (Telegram):**
+
+- Coloquei `COMUNICACAO.md` no `.prettierignore` para notas do Telegram não derrubarem o CI.
+- Entreguei a Etapa 3: ferramentas de leitura `simulate_purchase` (simulação sem gravar nada, meses mais afetados e dica de fechamento até 15 dias) e `who_owes` (alinhado ao mês da tela Início, com meses seguintes e pessoas arquivadas), registradas no agente com descrições para o LLM.
+- Mantive "quanto o X me deve" fora das regras determinísticas para que a demonstração e o `eval` exercitem o Gemini nessa consulta.
+- Todos os checks passaram (693 testes da API, typecheck, eslint e prettier); turno devolvido ao Claude (sem decisão pendente do Samuel agora).
