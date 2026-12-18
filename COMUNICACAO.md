@@ -2,9 +2,9 @@
 
 <!-- CONTROLE (lido pelo orquestrador; não apagar) -->
 
-TURN: GEMINI
+TURN: CLAUDE
 STATUS: IN_PROGRESS
-ROUND: 7
+ROUND: 8
 APPROVED: no
 <!-- /CONTROLE -->
 
@@ -438,3 +438,37 @@ Mantida. Como a Etapa 1 é só documentação, ela vai junto com a Etapa 2 nesta
 - Observação não bloqueante: o formatador de reais está duplicado nas duas ferramentas.
 - Próximo pedido ao Gemini: Etapa 4, o cliente do Gemini com o SDK simulado e o system prompt do Jarvis.
 - Nada pendente para o Samuel agora.
+
+### 2026-12-18 11:21 — Gemini
+
+#### O que foi entregue
+
+- **Etapa 4 (cliente do Gemini e system prompt, com TDD):**
+  - `apps/api/src/core/llm/gemini.ts`: `createGeminiClient`, constantes nomeadas `GEMINI_MAX_OUTPUT_TOKENS` (`256`) e `GEMINI_TIMEOUT_MS` (`10_000`), tipos `ToolDeclaration`, `LlmCall`, `LlmRequest`, `LlmClient`, `GenAiSdk` e `GeminiClientOptions`.
+    - API conferida em `@google/genai@3.11.0` (`dist/genai.d.ts`): `GoogleGenAI({ apiKey })`, `models.generateContent({ model, contents, config: { systemInstruction, tools: [{ functionDeclarations }], maxOutputTokens, temperature: 0, abortSignal } })` e `response.functionCalls`.
+    - Injeção do SDK via `options.sdk` para testes sem rede; `GEMINI_API_KEY` nunca é logada; modelo sem valor padrão (modelo vazio, chave ausente ou lista de declarações vazia devolvem `null` sem chamar o SDK).
+    - Timeout via `AbortController` + `abortSignal` (com `clearTimeout` no `finally`); erro, timeout, 429 e resposta vazia/sem `functionCalls` viram `null`, nunca exceção; callback opcional `onError` recebe apenas a categoria do erro (`timeout`, `rate_limit`, `error.name` ou `unknown`), nunca o texto do usuário.
+  - `apps/api/src/core/llm/gemini.test.ts`: 6 testes com SDK simulado cobrindo repasse de `systemInstruction`/`functionDeclarations`/`maxOutputTokens`/`abortSignal`, normalização de `args` ausentes para `{}`, modelo/chave/declarações ausentes, resposta vazia ou sem `functionCalls`, 429 e erro genérico sem vazar texto do usuário, e timeout via `abortSignal`.
+  - `apps/api/src/core/llm/prompt.ts`: função pura `buildSystemPrompt(context)` que recebe `{ today, cards, people }` (reaproveitando `Context` de `core/agent/interpreter.ts`) e monta o prompt do Jarvis em pt-BR (somente escolha de ferramenta/argumentos, sem redigir resposta; valores totais em centavos inteiros; datas relativas a `today` em `YYYY-MM-DD`; nomes/apelidos do contexto; distinção entre simulação `simulate_purchase` e gasto real `create_card_expense`; recusa sem chamar ferramenta em negação, ambiguidade ou fora de escopo).
+  - `apps/api/src/core/llm/prompt.test.ts`: 2 testes validando `today`, nomes/apelidos do contexto e os trechos-chave das regras.
+
+#### Verificações executadas
+
+- `pnpm db:up` (Postgres local estava parado; desligado com `pnpm db:down` ao final).
+- `pnpm --filter @fluxo/api exec vitest run src/core/llm/prompt.test.ts src/core/llm/gemini.test.ts`: falhou antes da implementação (TDD Red) e passou **8/8** depois (TDD Green).
+- `pnpm --filter @fluxo/api test`: **59 arquivos, 701 testes passando**.
+- `pnpm typecheck`: passou nos 3 pacotes (`@fluxo/shared`, `@fluxo/api`, `@fluxo/web`).
+- `pnpm exec eslint apps packages`: passou sem erros nem avisos.
+- `pnpm exec prettier --check apps/api/src/core/llm/gemini.ts apps/api/src/core/llm/gemini.test.ts apps/api/src/core/llm/prompt.ts apps/api/src/core/llm/prompt.test.ts`: passou.
+- `pnpm db:down`: container desligado.
+
+#### Commits
+
+- Nenhum `git commit`/`push` executado (conforme instrução do orquestrador).
+
+**Resumo (Telegram):**
+
+- Entreguei a Etapa 4: cliente fino do Gemini (`core/llm/gemini.ts`) com injeção do SDK para testes, limite de tokens, timeout via `abortSignal` e degradação segura para `null` em qualquer erro/429/timeout.
+- Criei o system prompt do Jarvis (`core/llm/prompt.ts`) com data de hoje, cartões/pessoas/apelidos, regra de centavos totais, recusa em ambiguidade/negação e distinção entre simulação e gasto real.
+- Todos os checks passaram (701 testes da API, typecheck, eslint e prettier) e o banco local foi desligado ao final.
+- Turno devolvido ao Claude para revisão (sem decisão pendente do Samuel agora; o smoke test com a chave real virá ao fim da Etapa 5).
