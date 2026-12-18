@@ -16,7 +16,7 @@ Inventário de 15/12/2026, na `main` depois do PR #22 (commit `aad23e5`). O inve
 | 3 — Finanças completas      | Código na `main` (PR #6 e PRs #11 a #17). Falta conferir o fechamento com mais duas faturas reais (até agora, uma).                              |
 | Vitrine v1                  | README com diagrama, capturas fictícias e subida com um comando (PR #9). Falta o vídeo ou GIF, fixar o repositório e o currículo/LinkedIn (3.6). |
 | 4 — Comandos por regras     | Código na `main` (PR #19). Falta medir com frases novas e rodar a frase de referência no celular.                                                |
-| 5 — Demonstração com LLM    | Não começou. Só existem `ANTHROPIC_API_KEY` e `CLAUDE_MODEL` no env; o SDK não está nas dependências.                                            |
+| 5 — Demonstração com LLM    | Começou em 17/12/2026 (branch `fase-5-llm`): Gemini no plano gratuito (ADR 0015), env e trava do LLM com testes.                                 |
 | 6 — `jarvis-claps`          | Não começou. O model `ApiToken` existe no schema, sem rota nem escopos.                                                                          |
 
 Fora do roteiro, já na `main`: gastos constantes (PR #11), datas reais da fatura e busca (PR #13), remover quitação (PR #15), análise de gastos e categorias (PR #17), caixinhas com partes, adiantamento e destino da quitação (PRs #20 e #21), aviso de vencimento no Início (PR #21) e a barra de baixo com cinco abas (PR #22).

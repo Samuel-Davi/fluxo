@@ -26,6 +26,7 @@
     "@fastify/swagger": "^9.9.2",
     "@fastify/swagger-ui": "^6.1.2",
     "@fluxo/shared": "workspace:*",
+    "@google/genai": "^3.11.0",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "^7.10.1",

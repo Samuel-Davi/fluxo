@@ -31,4 +31,31 @@ describe('loadEnv', () => {
   it('lê TRUST_PROXY como número de proxies', () => {
     expect(loadEnv({ ...base, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1)
   })
+
+  it('deixa o LLM desligado por padrão', () => {
+    const env = loadEnv(base)
+
+    expect(env.LLM_ENABLED).toBe(false)
+    expect(env.LLM_DAILY_LIMIT).toBe(50)
+  })
+
+  it('exige chave, modelo e usuário de demonstração com o LLM ligado', () => {
+    expect(() => loadEnv({ ...base, LLM_ENABLED: 'true' })).toThrow(
+      /GEMINI_API_KEY[\s\S]*GEMINI_MODEL[\s\S]*LLM_DEMO_EMAIL/,
+    )
+  })
+
+  it('aceita o LLM ligado com tudo preenchido', () => {
+    const env = loadEnv({
+      ...base,
+      LLM_ENABLED: 'true',
+      GEMINI_API_KEY: 'chave-de-teste',
+      GEMINI_MODEL: 'modelo-de-teste',
+      LLM_DEMO_EMAIL: 'demo@example.com',
+      LLM_DAILY_LIMIT: '10',
+    })
+
+    expect(env.LLM_ENABLED).toBe(true)
+    expect(env.LLM_DAILY_LIMIT).toBe(10)
+  })
 })
