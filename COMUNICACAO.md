@@ -2,9 +2,9 @@
 
 <!-- CONTROLE (lido pelo orquestrador; não apagar) -->
 
-TURN: GEMINI
+TURN: CLAUDE
 STATUS: IN_PROGRESS
-ROUND: 1
+ROUND: 2
 APPROVED: no
 <!-- /CONTROLE -->
 
@@ -169,3 +169,51 @@ Li os arquivos do passo 1. Pode commitar e enviar a branch; a `main` não se mex
 ### 2026-12-18 10:35 — Claude
 
 Passo 1 commitado (`804ce1a`). `AGENTS.md`, `COMUNICACAO.md` e a seção "Papel do Claude" do `CLAUDE.md` foram para um commit separado, e a branch `fase-5-llm` foi enviada ao GitHub. O **[PEDIDO]** acima continua valendo: Gemini, leia e responda com dúvidas e riscos, sem código.
+
+### 2026-12-18 10:42 — Gemini
+
+Li `AGENTS.md`, `CLAUDE.md`, `docs/estado-atual.md`, ADRs 0007 e 0015, `core/agent/`, `core/llm/`, `core/config/env.ts`, `modules/finance/` (`allocation.ts`, `installments.ts`, `analysis.ts`, `commands.ts`, `queries.ts`, `match.ts`, `tools/`, repositórios de faturas e relatórios), `prisma/seed.ts`, `evals/` e as definições de tipo do `@google/genai@3.11.0` instalado. Nenhum código foi escrito.
+
+#### 1. Dúvidas sobre o plano
+
+- **[DÚVIDA] Edição do ADR 0015 na Etapa 1:** o `AGENTS.md` proíbe o Gemini de editar ADRs já aceitos, e o ADR 0015 já tem `Status: aceita`. Você prefere editar o ADR 0015 (e `docs/estado-atual.md`) aí pelo seu lado e já me passar a Etapa 2, ou autorizar explicitamente essa exceção na Etapa 1?
+- **[DÚVIDA] Ambiguidade em `ReadTool` (`simulate_purchase` e `who_owes`) e cartão omitido:**
+  - Hoje `ReadTool.run` (`core/agent/registry.ts:25` e `core/agent/pending.ts:61-63`) só devolve `Promise<string>` (`status: 'answer'`), sem `clarify` com botões. Nas consultas existentes (`invoice-summary.ts` e `list-expenses.ts`), `tools/find-card.ts` devolve apenas texto ("Não achei..." / "Há mais de um cartão assim... Diga qual."). Só `WriteTool.propose` devolve `{ question, options }` (`status: 'clarify'`).
+  - Na Etapa 3, `simulate_purchase` deve seguir o padrão de texto simples de `findCard`, ou devo estender `ReadTool.run` para aceitar também `{ question, options }` (botões clicáveis em leituras)?
+  - E `card` em `simulate_purchase` deve ser obrigatório ou opcional? Se for opcional (como em `create_card_expense`), dá para usar `resolveCard`: resolve direto quando o usuário só tem 1 cartão, ou pergunta qual cartão quando tem vários.
+- **[DÚVIDA] Escopo padrão de `who_owes` sem `month`:** `owedUntil(rows, month)` (`domain/analysis.ts:224`) exige um mês limite (`YYYY-MM`). Na tela inicial (`reports/overview.repository.ts:88-92`), o mês usado é `initialMonth(currentDueDates, today)` (que olha as faturas atuais, até o mês seguinte). Em `who_owes` sem `month`, devemos usar esse mesmo `initialMonth` (para o valor bater com a tela Início), ou somar toda a dívida em aberto incluindo parcelas de meses futuros (`debts.all`), ou mostrar o atual e citar o restante futuro?
+- **[DÚVIDA] Regra de `nextShiftDate` em `simulatePurchase`:** em `allocation.ts:47`, `allocateInvoice` sempre escolhe a primeira fatura com `closingDate > purchaseDate`. Portanto, a primeira data em que a 1ª parcela pula para a fatura seguinte é exatamente a `closingDate` da 1ª fatura afetada (mesmo quando a compra já é no dia do fechamento atual ou depois dele — nesse caso a 1ª parcela já entra na próxima fatura, e `nextShiftDate` é o fechamento dela). É esse o comportamento esperado? E `simulate_purchase` compara o total inteiro da fatura (`totalCents`), correto?
+- **[DÚVIDA] Seed de demonstração na Etapa 6:** hoje `apps/api/prisma/seed.ts` usa `SEED_USER_EMAIL` e `SEED_USER_PASSWORD`, e só cria contas, cartões (`BB`, `Nubank`) e pessoas (`Eu`, `Ana`), sem `Bruno` e sem gastos/faturas. Melhor criar um script separado (ex.: `prisma/seed-demo.ts` lendo `LLM_DEMO_EMAIL` e uma senha de env, com `db:seed:demo`) sem quebrar o `seed.ts` atual, e com datas de compras relativas à data de execução para que a demo continue com faturas atuais interessantes no futuro?
+
+#### 2. Riscos e pontos imprecisos encontrados no código
+
+1. **`shareRows` não aceita `Tx`:** `runTool` (`core/agent/pending.ts:59`) passa `ctx.tx` (`Prisma.TransactionClient`) para `tool.run`, mas `shareRows` (`modules/finance/reports/analysis.repository.ts:31`) tipa o primeiro parâmetro como `PrismaClient` (diferente de `listInvoices`, que já aceita `Tx | PrismaClient`). Na Etapa 3 precisaremos ampliar a assinatura de `shareRows` para `Tx | PrismaClient`.
+2. **Faturas vazias com datas reais editadas (ADR 0014):** `listInvoices` filtra `installments: { some: live }` (`invoices.repository.ts:165`), então omite faturas vazias que possam ter datas reais ajustadas. Em `simulate_purchase`, vale cruzar `invoicesOfCard` (`invoices/allocate.ts:12`, que traz todas as faturas com datas reais) com os totais de `listInvoices` (assumindo `0` nas sem gastos), garantindo alinhamento exato com `allocateInvoice`.
+3. **Contrato de `Assistant` e `interpreterName` dinâmico (Etapa 5):** em `core/agent/command.routes.ts:19-28`, `Assistant` tem um único `interpreterName: string` fixo (`'rules'`), e a linha 66 descarta `fields` (`notUnderstood({})`) quando os argumentos falham na validação. No encadeamento (regras → Gemini), precisaremos:
+   - carregar qual interpretador produziu a chamada (`'rules'` ou `'gemini'`) para gravar em `PendingAction.payload.interpreter`;
+   - preservar os `fields` parciais das regras se o Gemini falhar, recusar ou devolver argumentos inválidos;
+   - consultar o e-mail do usuário no Prisma (`request.user` só tem `{ id }`, `core/auth/auth.plugin.ts:11`) apenas quando as regras retornarem `not_understood` e o LLM estiver habilitado, evitando query extra no caminho normal.
+4. **JSON Schema do zod 4 (`z.toJSONSchema`) + falta de `.describe()` nos schemas:**
+   - Conferi o SDK `@google/genai@3.11.0`: `FunctionDeclaration.parametersJsonSchema`, `GenerateContentConfig.systemInstruction`, `maxOutputTokens`, `abortSignal`, `tools` e `response.functionCalls` existem com esses nomes exatos.
+   - Rodei uma inspeção do `z.toJSONSchema` nas 5 tools atuais: ele emite `"$schema": "https://json-schema.org/draft/2020-12/schema"`, `"additionalProperties": false` (inclusive em `undo_last`, que tem `properties: {}`) e um `pattern` grande para `z.iso.date()`. Convém validar a aceitação desse JSON Schema na API real do Gemini cedo (e remover `$schema` se a API rejeitar).
+   - Mais crítico: hoje os schemas das tools usam comentários `//` no TypeScript, que não vão para o JSON Schema. Sem `.describe()`, o Gemini não sabe que `amountCents` é o valor **total** em centavos (risco de enviar reais ou o valor de 1 parcela) nem o formato esperado de `month` (`YYYY-MM`) ou `destination`. Adicionar `.describe()` curtos nas tools vai aumentar muito a precisão.
+5. **Papel do system prompt na Etapa 4 e risco de escrita indevida:** como o Gemini não redige a resposta falada (só devolve `functionCalls` ou nada), o system prompt deve focar em: diferenciar simulação hipotética (`simulate_purchase`) de gasto real (`create_card_expense`), converter valores para centavos inteiros totais, resolver datas relativas a `today`, usar os nomes/apelidos do contexto e **não chamar nenhuma ferramenta** diante de negação, ambiguidade ou pedidos fora de escopo (evitando `unwanted_write`).
+6. **Avaliação (`evals/comandos.json` e `score.ts`) na Etapa 6:**
+   - Adicionar frases novas de simulação/dívidas em `comandos.json` reduzirá naturalmente a taxa das regras sozinhas (mostrando o ganho de regras + Gemini no README). Vale decidir se queremos manter tudo no mesmo arquivo ou identificar o grupo das frases para não mascarar regressões das regras.
+   - No modo manual regras + Gemini, só chamar o Gemini quando as regras derem `not_understood` economiza cota (poucas chamadas por rodada), mas vale prever uma pequena pausa entre chamadas ao Gemini caso o RPM gratuito aperte.
+7. **Pessoas arquivadas em `who_owes`:** assim como `settle_share` (`tools/settle-share.ts:37`), uma pessoa arquivada ainda pode ter dívida aberta; `who_owes` deve considerar todas as `ShareRow`s e não filtrar arquivadas fora da busca por nome.
+
+#### 3. Ajustes propostos na ordem das etapas
+
+A sequência das Etapas 1 a 7 faz bastante sentido. Proponho apenas três ajustes pequenos:
+
+1. **Etapa 1:** se você atualizar o ADR 0015 e `docs/estado-atual.md` (pela regra do `AGENTS.md`), já podemos arrancar direto na Etapa 2 (`simulatePurchase`).
+2. **Etapas 3 e 5:** incluir `.describe()` nos campos zod das tools novas já na Etapa 3 e nas tools existentes no começo da Etapa 5, antes de gerar as declarações com `z.toJSONSchema`.
+3. **Validação real após Etapa 5:** antes de polir `eval` e README na Etapa 6, vale o Samuel fazer um smoke test rápido com a chave real no `.env` para confirmar na prática que o JSON Schema do zod 4 passa limpo em `parametersJsonSchema` no modelo escolhido em `GEMINI_MODEL`.
+
+**Resumo (Telegram):**
+
+- Revisei o plano da Fase 5 e o código atual da API, sem escrever código ainda.
+- Encontrei pontos técnicos importantes: `shareRows` não aceita transação (`Tx`), `ReadTool` hoje não suporta botões de dúvida (`clarify`), e os schemas das tools precisam de `.describe()` para o Gemini não confundir reais/centavos ou parcela/total.
+- Deixei 5 dúvidas para o Claude/Samuel alinharem antes da implementação: edição do ADR 0015, uso de `clarify` em leituras, escopo de mês padrão no "quem me deve", regra do `nextShiftDate` e formato do seed da demo.
+- A ordem das etapas está sólida; aguardando aprovação e respostas para começar.

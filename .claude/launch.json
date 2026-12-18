@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "api", "runtimeExecutable": "pnpm", "runtimeArgs": ["dev"], "port": 3333 },
+    { "name": "web", "runtimeExecutable": "pnpm", "runtimeArgs": ["dev:web", "--bypass-lock"], "port": 5173 },
+    {
+      "name": "api-video",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "set -a; . /tmp/claude-1000/s/229773660116/scratchpad/video/demo.env; set +a; exec pnpm dev"],
+      "port": 3335
+    },
+    {
+      "name": "web-video",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "WEB_PORT=5176 API_URL=http://localhost:3335 exec pnpm dev:web"],
+      "port": 5176
+    }
+  ]
+}
