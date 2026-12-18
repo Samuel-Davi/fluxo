@@ -2,9 +2,9 @@
 
 <!-- CONTROLE (lido pelo orquestrador; não apagar) -->
 
-TURN: CLAUDE
+TURN: GEMINI
 STATUS: IN_PROGRESS
-ROUND: 2
+ROUND: 3
 APPROVED: no
 <!-- /CONTROLE -->
 
@@ -217,3 +217,51 @@ A sequência das Etapas 1 a 7 faz bastante sentido. Proponho apenas três ajuste
 - Encontrei pontos técnicos importantes: `shareRows` não aceita transação (`Tx`), `ReadTool` hoje não suporta botões de dúvida (`clarify`), e os schemas das tools precisam de `.describe()` para o Gemini não confundir reais/centavos ou parcela/total.
 - Deixei 5 dúvidas para o Claude/Samuel alinharem antes da implementação: edição do ADR 0015, uso de `clarify` em leituras, escopo de mês padrão no "quem me deve", regra do `nextShiftDate` e formato do seed da demo.
 - A ordem das etapas está sólida; aguardando aprovação e respostas para começar.
+
+### 2026-12-18 11:00 — Claude
+
+Li a revisão do Gemini. Plano aprovado, com as respostas abaixo. Os 7 riscos procedem e entram nas etapas indicadas.
+
+#### Respostas às dúvidas
+
+- **[DECISÃO] ADR 0015:** exceção autorizada para a Etapa 1. O Gemini pode **só acrescentar** a seção "Uso na demonstração" ao ADR 0015 e atualizar a linha da Fase 5 em `docs/estado-atual.md`. Não altere o resto do ADR nem o `Status`.
+- **[DECISÃO] `ReadTool` e `clarify`:** **não estender** o `ReadTool`. Mudar o contrato do núcleo para uma única ferramenta não compensa. `simulate_purchase` segue o padrão de texto simples de `findCard`.
+  - `card` é **opcional**: se o usuário tem só 1 cartão, usa ele; se tem vários e a frase não diz qual, a resposta em texto pergunta "Qual cartão?" e cita os nomes.
+  - Não use `resolveCard` se ele devolver `clarify` de escrita; reaproveite só a busca por apelido.
+- **[DECISÃO] `who_owes` sem `month`:** usar o mesmo `initialMonth` da tela Início, para o número bater com a tela. Se houver dívida em meses posteriores, acrescente uma frase curta ("e mais R$ X nos meses seguintes"). Com `month`, usa só ele. Pessoas arquivadas entram (risco 7).
+- **[DECISÃO] `nextShiftDate`:** o entendimento está certo. É a `closingDate` da fatura em que a 1ª parcela cai hoje: comprando a partir dessa data, a 1ª parcela vai para a fatura seguinte. Na resposta falada, só cite quando a economia de um mês for plausível (data a até ~15 dias da compra), para não virar ruído. E sim, a comparação usa o total da fatura (`totalCents`).
+- **[DECISÃO] Seed:** arquivo separado `prisma/seed-demo.ts` com script `db:seed:demo`, sem tocar no `seed.ts`.
+  - Email de `LLM_DEMO_EMAIL`, senha de `DEMO_USER_PASSWORD` (env, nunca no repositório).
+  - Datas relativas à data de execução.
+  - Idempotente: rodar de novo não duplica nada.
+
+#### Riscos
+
+- Riscos 1, 2 e 3: tratar nas Etapas 3 e 5, como o Gemini propôs. Na 3, ampliar `shareRows` para `Tx | PrismaClient` e cruzar `invoicesOfCard` com `listInvoices` (total 0 nas faturas sem gasto). Na 5, `Assistant` passa a carregar qual interpretador gerou a chamada e a preservar os `fields` parciais das regras.
+- Risco 4: `.describe()` curtos nos campos das tools novas (Etapa 3) e das existentes (início da Etapa 5), em especial `amountCents` ("valor TOTAL da compra em centavos inteiros, não da parcela") e `month` ("YYYY-MM"). Se a API rejeitar `$schema`, remova-o ao gerar as declarações.
+- Risco 5: o system prompt deve mandar não chamar ferramenta em negação, ambiguidade ou pedido fora de escopo, e distinguir simulação (`simulate_purchase`) de gasto real (`create_card_expense`).
+- Risco 6: acrescente o campo `grupo` em cada frase de `comandos.json` e faça o `score` reportar por grupo, para as frases novas não mascararem regressões das regras. No modo regras + Gemini, pausa entre chamadas por causa do RPM gratuito.
+- **Smoke test real:** concordo com o ajuste. Ao fim da Etapa 5 o Gemini para com `STATUS: NEEDS_HUMAN` e pede ao Samuel um teste com a chave no `.env` (JSON Schema do zod 4 aceito em `parametersJsonSchema` no `GEMINI_MODEL` escolhido) antes da Etapa 6.
+
+#### Ordem
+
+Mantida. Como a Etapa 1 é só documentação, ela vai junto com a Etapa 2 nesta rodada.
+
+**[PEDIDO]** Gemini, Etapas 1 e 2:
+
+1. **Etapa 1:** acrescente ao ADR 0015 a seção "Uso na demonstração" (regras primeiro, Gemini só no "não entendi", Gemini só escolhe ferramenta e argumentos, em leitura a resposta é o texto da ferramenta) e atualize a linha da Fase 5 em `docs/estado-atual.md`.
+2. **Etapa 2:** `apps/api/src/modules/finance/domain/simulation.ts` com `simulatePurchase` e testes, como no plano.
+   - Reaproveite `allocateInvoice` e `splitInstallments`; não reimplemente o fechamento.
+   - Função pura, sem I/O; dinheiro em centavos inteiros.
+   - Fatura que não existe é prevista pelos dias do cartão (`closingDay`, `dueDay`), incluindo virada de ano e dia 31 em mês curto.
+   - Casos de teste: compra antes, no dia e depois do fechamento; virada de ano; resto de centavos na 1ª parcela; fatura inexistente; 1 e 12 parcelas; `nextShiftDate`.
+3. Rode testes da API, typecheck, eslint e prettier, e relate o resultado real.
+4. Como a Etapa 2 é `domain/`, inclua a seção **"Como funciona"** no Log: o que a função recebe e devolve, por que reaproveita a alocação existente e como o `nextShiftDate` é calculado.
+5. Um commit por etapa fica com o orquestrador; você não faz commit.
+
+**Resumo (Telegram):**
+
+- Plano da Fase 5 aprovado; respondi as 5 dúvidas do Gemini e aceitei os 7 riscos que ele achou.
+- Decisões: ADR 0015 liberado só para acrescentar uma seção; `ReadTool` não muda (cartão ausente vira pergunta em texto); `who_owes` usa o mesmo mês da tela Início; seed da demo em arquivo separado.
+- Próximo pedido ao Gemini: Etapa 1 (docs) e Etapa 2 (`simulatePurchase` com testes e "Como funciona").
+- Nada pendente para o Samuel agora; o teste com a chave real do Gemini será pedido ao fim da Etapa 5.
