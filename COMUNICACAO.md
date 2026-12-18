@@ -265,3 +265,6 @@ Mantida. Como a Etapa 1 é só documentação, ela vai junto com a Etapa 2 nesta
 - Decisões: ADR 0015 liberado só para acrescentar uma seção; `ReadTool` não muda (cartão ausente vira pergunta em texto); `who_owes` usa o mesmo mês da tela Início; seed da demo em arquivo separado.
 - Próximo pedido ao Gemini: Etapa 1 (docs) e Etapa 2 (`simulatePurchase` com testes e "Como funciona").
 - Nada pendente para o Samuel agora; o teste com a chave real do Gemini será pedido ao fim da Etapa 5.
+
+### 2026-12-18 10:47 — Samuel
+**[PEDIDO]** verifiquem pq o ci nao ta passando no actions
