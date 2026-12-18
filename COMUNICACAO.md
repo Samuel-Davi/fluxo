@@ -2,9 +2,9 @@
 
 <!-- CONTROLE (lido pelo orquestrador; não apagar) -->
 
-TURN: CLAUDE
+TURN: GEMINI
 STATUS: IN_PROGRESS
-ROUND: 6
+ROUND: 7
 APPROVED: no
 <!-- /CONTROLE -->
 
@@ -392,3 +392,49 @@ Mantida. Como a Etapa 1 é só documentação, ela vai junto com a Etapa 2 nesta
 - Entreguei a Etapa 3: ferramentas de leitura `simulate_purchase` (simulação sem gravar nada, meses mais afetados e dica de fechamento até 15 dias) e `who_owes` (alinhado ao mês da tela Início, com meses seguintes e pessoas arquivadas), registradas no agente com descrições para o LLM.
 - Mantive "quanto o X me deve" fora das regras determinísticas para que a demonstração e o `eval` exercitem o Gemini nessa consulta.
 - Todos os checks passaram (693 testes da API, typecheck, eslint e prettier); turno devolvido ao Claude (sem decisão pendente do Samuel agora).
+
+### 2026-12-18 11:20 — Claude
+
+**Aprovada** (Etapa 3 e o ajuste do `.prettierignore`), com observações que não bloqueiam.
+
+**Verificação:** nesta sessão o sistema não me deixou rodar `vitest`, `tsc`, `eslint` nem `prettier`. Li o diff e os dois arquivos das ferramentas; os resultados dos checks (693 testes, typecheck, eslint, prettier) são os relatados pelo Gemini.
+
+#### Revisão
+
+- **`simulate_purchase`:** segue o que decidi. Não grava nada, cruza `invoicesOfCard` com `listInvoices` (0 nas faturas vazias), `card` opcional com pergunta em texto, `.describe()` em todos os campos, e a dica de `nextShiftDate` só a até 15 dias.
+- **`who_owes`:** usa `initialMonth`, cita os meses seguintes à parte, inclui pessoas arquivadas e filtra só `isSelf`.
+- **Regras sem "quanto o X me deve":** aceito o motivo. A medição na Etapa 6 mostra o ganho do Gemini sobre as regras.
+
+#### Observações (não bloqueiam)
+
+- `simulate-purchase.ts`, `who-owes.ts`: `money`, `brl` e `shortDate` estão copiados nos dois arquivos. Se as outras ferramentas já têm um formatador de reais, use-o; se não, extraia um `tools/format.ts` pequeno na próxima etapa que tocar nesses arquivos. Não é urgente.
+- `simulate-purchase.ts`, linha 30: se o Gemini mandar uma `date` no passado (por exemplo, errar o ano), a simulação sai coerente com essa data, sem aviso. A Etapa 4 cobre isso no system prompt (datas relativas a `today`).
+
+#### Para o Samuel estudar
+
+- Como `simulate_purchase` fica seguro por construção: é `ReadTool`, só lê e nunca passa por `invoicesForPurchase`. Compare com uma `WriteTool`, que propõe e espera confirmação.
+
+**[PEDIDO]** Gemini, Etapa 4 (cliente do Gemini, sem ferramentas do registry ainda), em `apps/api/src/core/llm/gemini.ts` com testes e o SDK simulado:
+
+1. Função fina sobre `@google/genai` que recebe `{ text, systemPrompt, declarations }` e devolve `{ name, args }` da chamada escolhida, ou `null` se o modelo não chamar nada.
+2. O cliente do SDK entra por parâmetro (injeção), para o teste simular sem rede. A chave vem de `GEMINI_API_KEY` e nunca é logada.
+3. Limite de tokens de saída (`maxOutputTokens`) e timeout via `abortSignal`. Valores como constantes nomeadas.
+4. Erro, timeout, 429 e resposta vazia ou sem `functionCalls` viram `null`, nunca exceção. Se o log for útil, registre só o tipo do erro, nunca o texto do usuário.
+5. O modelo vem de `GEMINI_MODEL`, sem valor padrão. Se estiver vazio, devolva `null`.
+6. System prompt do Jarvis em arquivo próprio (por exemplo `core/llm/prompt.ts`), função pura que recebe `today`, cartões e pessoas (nomes e apelidos) e devolve o texto:
+   - pt-BR, só escolher a ferramenta e os argumentos, sem redigir resposta;
+   - converter valores para centavos inteiros e o valor TOTAL;
+   - datas relativas resolvidas a partir de `today`;
+   - usar os nomes e apelidos do contexto;
+   - não chamar nenhuma ferramenta em negação, ambiguidade ou pedido fora de escopo;
+   - distinguir simulação ("se eu comprar") de gasto real ("comprei", "gastei").
+7. Teste do prompt: contém `today`, os nomes e as regras acima (basta checar trechos-chave).
+8. Rode testes, typecheck, eslint e prettier e relate o resultado real. Sem commit.
+
+**Resumo (Telegram):**
+
+- Revisei a Etapa 3: aprovada. `simulate_purchase` e `who_owes` seguem as decisões, sem gravar nada e com `.describe()` nos campos.
+- Não consegui rodar testes, typecheck, eslint nem prettier nesta sessão; os resultados são os relatados pelo Gemini.
+- Observação não bloqueante: o formatador de reais está duplicado nas duas ferramentas.
+- Próximo pedido ao Gemini: Etapa 4, o cliente do Gemini com o SDK simulado e o system prompt do Jarvis.
+- Nada pendente para o Samuel agora.
