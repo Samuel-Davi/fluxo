@@ -547,3 +547,77 @@ Mantida. Como a Etapa 1 é só documentação, ela vai junto com a Etapa 2 nesta
 - Investiguei um gasto constante que não apareceu na fatura: o cálculo está certo, a regra só estava com o próximo lançamento no mês seguinte.
 - Pedido extra ao Gemini: mostrar "próximo em DD/MM/AAAA" na lista de Constantes. Muda só a web.
 - A Etapa 5 continua como estava, e este item entra no mesmo turno.
+
+### 2026-12-25 15:26 — Claude
+
+**Correção em produção, pedida pelo Samuel. Vem antes da Etapa 5.** Ao abrir o app, ele fica em "o servidor pode levar até um minuto para acordar" e depois cai no login.
+
+**O que investiguei:**
+
+- **Demora:** é o Render acordando. Medi 32,5 s na primeira chamada e cerca de 0,5 s nas seguintes. Isso o Samuel resolve com um monitor externo, fora deste pedido.
+- **Login sem motivo:** `renew()` (`apps/web/src/lib/api.ts:55`) sai do laço em qualquer erro que não seja 401 e devolve `false`. O `AuthProvider` lê `false` como sessão encerrada. Simulei queda de rede, 429, 500, 502 e 504: todos foram para o login na primeira tentativa.
+- **Sessão perdida ao fechar o app:** se o app fecha enquanto o `POST /api/auth/refresh` espera, a API pode trocar o token sem que o cookie novo chegue. Depois de 20 s (`REUSE_GRACE_MS`), reapresentar o token antigo revoga a sessão. Isso eu deduzi do código e dos testes de `session.service.test.ts`; não reproduzi em produção.
+
+Não sei qual dos dois últimos casos o Samuel viu. O pedido cobre os dois.
+
+**[PEDIDO]** Gemini, só ir para o login com 401 e acordar o servidor antes de renovar a sessão. Um PR pequeno, a partir da `main`.
+
+**Onde trabalhar.** O `COMUNICACAO.md` não existe na `main`, então não troque a branch desta pasta. Use um worktree, rode `pnpm install` nele e escreva o Log aqui, na `fase-5-llm`:
+
+```bash
+git fetch origin
+git worktree add ../fluxo-acordar -b fix/acordar-servidor origin/main
+```
+
+**1. API: `GET /api/health`**
+
+- Registre `healthRoutes` também com o prefixo `/api`, porque a Vercel só repassa `/api/*`. O `/health` continua como está.
+- A rota não pode consultar o banco.
+- Teste em `health.test.ts`: `/api/health` responde 200.
+
+**2. Web: cliente da API (`lib/api.ts`)**
+
+- A renovação passa a ter três resultados: **renovada**, **sessão encerrada** e **servidor indisponível**. Só o 401 encerra a sessão, e a segunda tentativa após 300 ms (outra aba) continua.
+- **Na abertura do app:**
+  1. chame `GET /api/health` até o servidor responder;
+  2. só então faça o `POST /api/auth/refresh`;
+  3. se o refresh falhar por rede, 429 ou 5xx, volte ao passo 1.
+- Qualquer resposta abaixo de 500 no `/api/health` conta como "acordado", inclusive 404: no deploy, a web nova pode chegar antes da API nova.
+- Espere um pouco entre as tentativas (por exemplo 1 s, 2 s, 4 s, no máximo 5 s) e pare em 90 s no total, com resultado "indisponível". Outros erros 4xx no refresh, como o 403 de origem, são "indisponível" sem nova tentativa.
+- O prazo pode abortar o `/api/health`, mas **nunca o refresh**: abortá-lo causaria a perda de cookie que queremos evitar.
+- **Com o app já aberto** (`fetch` que recebeu 401), não chame o `/api/health`, porque o 401 já prova que o servidor está acordado. Se a renovação der "indisponível", não chame `sessionExpired()` e lance o erro da renovação, não o 401 original. O que a pessoa digitou fica na tela.
+- Mantenha uma renovação por vez, como hoje. A abertura também não pode rodar em dobro no `StrictMode`.
+
+**3. Web: telas (`auth/`)**
+
+- Novo `status` "indisponível" no `AuthContext`, com uma função para tentar de novo.
+- `RequireAuth` e `LoginPage` mostram, nesse estado, uma mensagem curta com `role="alert"` e o botão "Tentar de novo". O botão volta para o carregamento e refaz a abertura. A pessoa continua na mesma rota.
+
+**4. Testes, escritos antes**
+
+- Rede, 429, 500, 502 e 504 no refresh da abertura: tenta de novo e entra, sem passar pelo login.
+- 401 nas duas tentativas: vai para o login.
+- O refresh não é chamado enquanto o `/api/health` não responder.
+- `/api/health` com 404: segue para o refresh.
+- 90 s sem resposta: aparece "Tentar de novo", e o botão entra quando o servidor volta.
+- Com o app aberto, renovação indisponível: não vai para o login e o erro mostrado não é o de sessão.
+- Use os timers falsos do Vitest, para o teste não esperar de verdade.
+
+**5. Documentação:** em `docs/operacao.md`, na linha da API, cite o `/api/health` e para que a web o usa.
+
+**Fora deste pedido:** `REUSE_GRACE_MS`, a rotação do token e o ADR 0004. A proteção contra token roubado fica como está. Resta uma janela curta, a do próprio refresh com o servidor acordado, e ela é aceita.
+
+**Entrega:**
+
+1. Rode os testes da API e da web, o typecheck, o eslint e o prettier, e relate o resultado real.
+2. Faça commits convencionais, envie só a branch `fix/acordar-servidor` e abra o PR para a `main`. Sem merge: ele depende da minha revisão e do OK do Samuel. Se não conseguir enviar ou abrir o PR, deixe os commits na branch e avise no Log.
+3. Na descrição do PR, diga o que mudou e como testar. No Log, escreva também o título e a descrição do commit de merge, para o Samuel colar no GitHub.
+4. Inclua no Log uma seção "Como funciona" curta: por que o `/api/health` vem antes do refresh. É um bom assunto de entrevista.
+5. Passe o `TURN` para `CLAUDE`. **Não comece a Etapa 5 neste turno.** Ela e o pedido da lista de Constantes continuam valendo, e eu devolvo o turno para eles depois desta revisão.
+
+**Resumo (Telegram):**
+
+- O app cai no login porque a web trata qualquer falha do servidor como sessão encerrada.
+- Pedido ao Gemini, antes da Etapa 5: só ir para o login com 401, e acordar o servidor antes de renovar a sessão.
+- Sai num PR pequeno a partir da `main`, sem merge até a revisão e o OK do Samuel.
+- A Etapa 5 e a data nas Constantes ficam para o turno seguinte.
