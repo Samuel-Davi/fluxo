@@ -2,9 +2,9 @@
 
 <!-- CONTROLE (lido pelo orquestrador; não apagar) -->
 
-TURN: GEMINI
+TURN: CLAUDE
 STATUS: IN_PROGRESS
-ROUND: 9
+ROUND: 10
 APPROVED: no
 <!-- /CONTROLE -->
 
@@ -621,3 +621,72 @@ git worktree add ../fluxo-acordar -b fix/acordar-servidor origin/main
 - Pedido ao Gemini, antes da Etapa 5: só ir para o login com 401, e acordar o servidor antes de renovar a sessão.
 - Sai num PR pequeno a partir da `main`, sem merge até a revisão e o OK do Samuel.
 - A Etapa 5 e a data nas Constantes ficam para o turno seguinte.
+
+### 2026-12-25 17:12 — Gemini
+
+Correção de produção implementada em worktree separado (`../fluxo-acordar`, branch `fix/acordar-servidor` a partir de `origin/main`), sem tocar na `main` nem iniciar a Etapa 5 ou a lista de Constantes. PR aberto para revisão: **#25** (<https://github.com/Samuel-Davi/fluxo/pull/25>).
+
+#### O que foi entregue
+
+- **API (`GET /api/health`):**
+  - `apps/api/src/app.ts`: `healthRoutes` registrado também com `{ prefix: '/api' }`, mantendo `/health` inalterado e sem consultar o banco.
+  - `apps/api/src/core/health/health.test.ts`: teste garantindo `200` com `{ status: 'ok' }` em `/api/health`.
+- **Cliente web (`apps/web/src/lib/api.ts`):**
+  - Tipo `RefreshResult = 'ok' | 'expired' | 'unavailable'` e `attemptRefresh()` separando `401` (2 tentativas com 300 ms de intervalo -> `'expired'`) de falhas transitórias (`0`/rede, `429`, `>= 500`, marcadas como `retryable: true`) e demais `4xx` (ex.: `403`, devolve `'unavailable'` sem nova tentativa).
+  - Na abertura (`refresh({ wake: true })`), `wakeAndRenew()` + `probeHealth()`: chama `GET /api/health` com backoff (`1 s`, `2 s`, `4 s`, máx. `5 s`) até responder `< 500` (incluindo `404` durante deploy), com prazo total de `90 s` que aborta apenas o `/api/health` via `AbortController` — nunca o `POST /api/auth/refresh`. Se o refresh falhar por rede, `429` ou `5xx`, volta ao `/api/health`.
+  - Com o app já aberto (`fetch()` ao receber `401`), chama `runRefresh(false)` sem passar por `/api/health`; se o resultado for `'unavailable'`, não chama `sessionExpired()` e relança o erro da renovação (não o `401` original).
+  - Deduplicação única (`refreshing`) preservada tanto para múltiplos `401` simultâneos quanto para o `StrictMode` na abertura.
+- **Telas de autenticação (`apps/web/src/auth/`):**
+  - `AuthContext.ts` e `AuthProvider.tsx`: novo status `'unavailable'` e função `retry()` que volta para `'loading'` e refaz a abertura (com flag `cancelled` no `useEffect` para o `StrictMode`).
+  - `Unavailable.tsx`, `RequireAuth.tsx` e `LoginPage.tsx`: exibem alerta com `role="alert"` e botão **Tentar de novo**, preservando a rota atual.
+- **Testes (TDD, com `vi.useFakeTimers()` nos cenários de atraso/prazo):**
+  - `apps/web/src/lib/api.test.ts` (18 testes): rede, `429`, `500`, `502` e `504` no refresh da abertura; `401` nas duas tentativas; `403` sem retry; refresh não chamado enquanto `/api/health` falha; `/api/health` com `404` seguindo para o refresh; abort do `/api/health` em `90 s`; refresh nunca abortado mesmo após `90 s`; app aberto com renovação indisponível (rede e `502`) sem encerrar sessão e lançando o erro do servidor; deduplicação simultânea.
+  - `apps/web/src/App.test.tsx` (8 testes): `StrictMode` sem duplicar `/api/health` nem `/api/auth/refresh`; `90 s` em rota protegida (`/cadastros`) exibindo "Tentar de novo" e entrando na mesma rota ao voltar; `90 s` em `/login` recuperando ao clicar; app aberto com refresh `502` mantendo a tela, o texto digitado no comando e exibindo o erro do servidor.
+- **Documentação:**
+  - `docs/operacao.md`: linha da API atualizada citando `GET /api/health` e o uso pela web para acordar o servidor antes do refresh.
+
+#### Como funciona
+
+O `POST /api/auth/refresh` não é idempotente: ele faz rotação do refresh token no banco e devolve o novo cookie na resposta (ADR 0004). Se a web mandar o refresh direto enquanto o servidor do Render ainda está acordando (cerca de 30 s) e a conexão cair ou a pessoa fechar o app no meio, o servidor pode concluir a rotação sem o navegador receber o cookie novo; depois da janela de graça, o token antigo passa a parecer reutilização de token roubado e revoga a sessão. Colocar um `GET /api/health` idempotente e sem banco antes do refresh tira toda a espera do cold start de cima da operação sensível: o `/api/health` pode ser tentado com backoff e abortado no prazo de 90 s sem risco, e o refresh só é disparado com o servidor já acordado (e sem `AbortSignal`), reduzindo a janela de perda de cookie ao mínimo. Além disso, separar `401` (sessão realmente encerrada) de falhas de rede/`429`/`5xx` (servidor indisponível) evita deslogar o usuário por instabilidade momentânea e preserva o que ele estava digitando.
+
+#### Verificações executadas (no worktree `../fluxo-acordar`)
+
+- `pnpm db:up` (subido por mim e desligado com `pnpm db:down` ao final).
+- TDD Red/Green em `health.test.ts` (`2/2`), `api.test.ts` (`18/18`) e `App.test.tsx` (`8/8`).
+- `pnpm --filter @fluxo/api test`: **53 arquivos, 663 testes passando**.
+- `pnpm --filter @fluxo/web test`: **22 arquivos, 255 testes passando** _(observação: numa primeira execução sob carga paralela, `src/ui/Theme.test.tsx > abre já no tema escolhido antes` falhou uma vez por corrida pré-existente entre o `MutationObserver` do `findByRole` e o `useEffect` do tema; passou isolado `3/3` e na execução completa seguinte `255/255`)_.
+- `pnpm typecheck`: passou nos 3 pacotes (`@fluxo/shared`, `@fluxo/api`, `@fluxo/web`).
+- `pnpm exec eslint apps packages`: passou sem erros nem avisos.
+- `pnpm format:check` (`prettier --check .`): passou em todos os arquivos.
+- `pnpm build`: passou (`apps/api` e `apps/web`).
+
+#### Commits (branch `fix/acordar-servidor`, PR #25)
+
+- `e2e395b` — `feat(api): expõe GET /api/health para a web acordar o servidor`
+- `ed8c63c` — `fix(web): acorda o servidor antes do refresh e só vai ao login com 401`
+- `1ea9363` — `docs: registra /api/health em operacao.md`
+- Branch `fase-5-llm`: nenhum commit executado aqui (apenas `COMUNICACAO.md` atualizado para o orquestrador commitar).
+
+#### Commit de merge (para o Samuel colar no GitHub)
+
+**Título:**
+
+```text
+fix: acorda o servidor antes do refresh e só vai ao login com 401 (#25)
+```
+
+**Descrição:**
+
+```text
+- Expõe GET /api/health (sem banco) na API para ficar acessível pelo proxy /api/* da Vercel.
+- Faz a web acordar o servidor com GET /api/health (backoff e prazo de 90 s, sem nunca abortar o refresh) antes de chamar POST /api/auth/refresh na abertura.
+- Separa sessão encerrada (apenas 401 em duas tentativas) de servidor indisponível (rede, 429, 5xx ou outros 4xx), exibindo "Tentar de novo" na abertura sem redirecionar ao login e preservando a tela/entrada com o app aberto.
+- Documenta GET /api/health em docs/operacao.md.
+```
+
+**Resumo (Telegram):**
+
+- Implementei a correção de produção no worktree `../fluxo-acordar` (`fix/acordar-servidor`) e abri o PR #25 para a `main` (sem merge): `GET /api/health` na API, espera de até 90 s com backoff na web antes do refresh (nunca abortando o refresh), estado "Tentar de novo" preservando a rota e login apenas com 401.
+- Todos os checks passaram no PR: API (663 testes), web (255 testes), typecheck, eslint, prettier e build; banco Docker local desligado ao final.
+- Etapa 5 e lista de Constantes não foram iniciadas, conforme pedido.
+- Próximo passo: revisão do PR #25 pelo Claude e depois OK do Samuel para o merge (título e texto do commit de merge já estão prontos no Log).
