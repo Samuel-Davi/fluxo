@@ -29,7 +29,7 @@ _Todos os dados das capturas são fictícios._
 - **Divisão** de cada parcela entre pessoas, por igual, por valor, por percentual ou "resto para mim".
 - **Gastos constantes**: lançados a cada mês no dia certo, com edição dos próximos (inclusive a data) e encerramento.
 - **Caixinhas com partes**: cada caixinha tem conta, saldo, data e observação, dividida em partes, e o total geral e por conta. A parte da fatura (o float) mostra quanto falta guardar e anota o rendimento no pagamento.
-- **Destino da quitação**: ao quitar uma pessoa, o dinheiro pode ser guardado no float da caixinha, adiantado na fatura ou só quitado.
+- **Destino da quitação**: ao quitar uma pessoa, o dinheiro pode ser guardado no float da caixinha, adiantado na fatura ou só quitado. **Quitar tudo** faz isso com todas as compras da pessoa na fatura de uma vez.
 - **Adiantamento da fatura**, do float ou de outro dinheiro, que reduz o que falta guardar e pagar ao banco.
 - **Aviso de vencimento** no Início: faltando até 3 dias, ou vencida e não paga, diz quanto tirar da caixinha e quanto pagar.
 - **Busca de gastos** por texto, cartão e período, sem ligar para acento.

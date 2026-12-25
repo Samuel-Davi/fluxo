@@ -136,6 +136,9 @@ export const createSettlementInput = z.object({
 })
 export type CreateSettlementInput = z.infer<typeof createSettlementInput>
 
+// Quitar de uma vez o que a pessoa deve na fatura.
+export const settlePersonParams = z.object({ id: z.uuid(), personId: z.uuid() })
+
 export const settlementResponse = z.object({
   id: z.string(),
   shareId: z.string(),
