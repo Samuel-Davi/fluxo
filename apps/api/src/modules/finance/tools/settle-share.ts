@@ -3,11 +3,11 @@ import { z } from 'zod'
 import type { ToolOption, WriteTool } from '../../../core/agent/registry.js'
 import { matchName } from '../domain/match.js'
 import { spreadPayment, type Payment } from '../domain/settle.js'
-import { newDestinationState } from '../invoices/advances.repository.js'
-import { listInvoices, settleShareIn } from '../invoices/invoices.repository.js'
+import { listInvoices } from '../invoices/invoices.repository.js'
+import { debtsOf, settlePayments } from '../invoices/settle-person.repository.js'
 import { currentInvoices } from '../reports/current-invoices.js'
 import { defaultFloatBox } from '../savings/parts.repository.js'
-import { audit, type Tx } from '../write.js'
+import type { Tx } from '../write.js'
 
 const NAME = 'settle_share'
 
@@ -81,32 +81,6 @@ async function findCard(
   }
 }
 
-/** O que a pessoa ainda deve nas faturas atuais, da compra mais antiga para a mais nova. */
-async function debtsOf(tx: Tx, userId: string, personId: string, today: string, cardId?: string) {
-  const current = currentInvoices(await listInvoices(tx, userId, cardId), today)
-  const shares = await tx.share.findMany({
-    where: {
-      personId,
-      installment: {
-        invoiceId: { in: current.map((invoice) => invoice.id) },
-        transaction: { userId, deletedAt: null },
-      },
-    },
-    orderBy: [
-      { installment: { transaction: { purchaseDate: 'asc' } } },
-      { installment: { transaction: { createdAt: 'asc' } } },
-      { installment: { number: 'asc' } },
-    ],
-    include: { settlements: { select: { amountCents: true } } },
-  })
-  return shares
-    .map((share) => ({
-      shareId: share.id,
-      missingCents: share.amountCents - share.settlements.reduce((t, s) => t + s.amountCents, 0),
-    }))
-    .filter((debt) => debt.missingCents > 0)
-}
-
 /** Em que caixinha o float de cada fatura vai ficar: a da parte que já existe, senão a padrão. */
 async function floatBoxNames(tx: Tx, userId: string, payments: Payment[], defaultId: string) {
   const shares = await tx.share.findMany({
@@ -164,7 +138,9 @@ export const settleShareTool: WriteTool<Args, Payload> = {
     const chosen = await findCard(tx, userId, input)
     if ('question' in chosen) return chosen
 
-    const debts = await debtsOf(tx, userId, person.id, today, chosen.card?.id)
+    const current = currentInvoices(await listInvoices(tx, userId, chosen.card?.id), today)
+    const invoiceIds = current.map((invoice) => invoice.id)
+    const debts = await debtsOf(tx, userId, person.id, invoiceIds)
     const owed = debts.reduce((total, debt) => total + debt.missingCents, 0)
     const where = chosen.card ? ` no ${chosen.card.name}` : ''
     if (owed === 0) {
@@ -205,22 +181,7 @@ export const settleShareTool: WriteTool<Args, Payload> = {
   },
 
   async execute({ tx, userId }, { payments, destination }) {
-    const ids: string[] = []
-    const state = newDestinationState()
-    for (const { shareId, amountCents } of payments) {
-      // Cada quitação vai para o float (ou adiantamento) da sua própria fatura.
-      const input = { amountCents, destination }
-      // Se uma parte mudou desde a proposta, o erro desfaz a transação inteira.
-      const settlement = await settleShareIn(tx, userId, shareId, input, { record: false, state })
-      ids.push(settlement.id)
-    }
-    // Um registro só: "desfazer" volta o pagamento inteiro, com caixinhas e partes como estavam.
-    await audit(tx, userId, {
-      entityType: 'Settlement',
-      entityId: ids[0]!,
-      action: 'create',
-      payload: { ids, ...state },
-    })
+    await settlePayments(tx, userId, payments, { destination })
     return 'Quitação registrada.'
   },
 }

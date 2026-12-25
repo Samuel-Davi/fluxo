@@ -843,7 +843,8 @@ dd {
   border-radius: 4px 4px 0 0;
 }
 
-.as-table summary {
+.as-table summary,
+.advances summary {
   align-content: center;
   min-height: 44px;
   color: var(--accent);
@@ -1064,6 +1065,11 @@ section[aria-label='Cofrinho'] .actions {
 .person dd {
   color: var(--muted);
   font-size: 0.8125rem;
+}
+
+.person .settle {
+  grid-column: 1 / -1;
+  margin-top: 0.5rem;
 }
 
 /* ---------- ordem dos cartões ---------- */
