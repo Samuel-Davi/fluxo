@@ -9,6 +9,7 @@ import { currentInvoice } from './current.js'
 import { FloatPanel } from './FloatPanel.js'
 import { InvoiceDates } from './InvoiceDates.js'
 import { InvoiceItem } from './InvoiceItem.js'
+import { InvoicePeople } from './InvoicePeople.js'
 import { InvoicePicker } from './InvoicePicker.js'
 
 export function InvoicesPage() {
@@ -105,21 +106,13 @@ export function InvoicesPage() {
               </span>
             </div>
             <FloatPanel key={detail.data.id} invoice={detail.data} onChanged={written} />
-            {!personId && detail.data.people.length > 1 && (
-              <dl className="card">
-                {detail.data.people.map((person) => (
-                  <div key={person.personId} className="person">
-                    <span className="avatar" aria-hidden="true">
-                      {person.personName.charAt(0)}
-                    </span>
-                    <dt>{person.personName}</dt>
-                    <dd>
-                      {money(person.totalCents)} · falta {money(person.missingCents)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
+            <InvoicePeople
+              key={`${detail.data.id}-people`}
+              invoice={detail.data}
+              people={detail.data.people.filter((p) => !personId || p.personId === personId)}
+              selfId={people.data.find((person) => person.isSelf)?.id}
+              onChanged={written}
+            />
           </>
         )}
       </div>

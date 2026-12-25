@@ -47,6 +47,24 @@ export function FloatPanel({ invoice, onChanged }: Props) {
     })
   }
 
+  const advances = (
+    <ul className="deposits" aria-label="Adiantamentos">
+      {invoice.advances.map((advance) => (
+        <li key={advance.id} className="row">
+          <small>
+            Adiantado {money(advance.amountCents)} em {formatDate(advance.paidOn)}
+            {advance.fromFloat ? ' · do float' : ' · de outro dinheiro'}
+          </small>
+          <RemoveButton
+            path={`/api/advances/${advance.id}`}
+            question="Remover esse adiantamento? O valor volta para a fatura."
+            onRemoved={() => onChanged('Adiantamento removido.')}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+
   return (
     <section className="card" aria-label="Caixinha">
       {invoice.paidOn ? (
@@ -74,22 +92,14 @@ export function FloatPanel({ invoice, onChanged }: Props) {
               Adiantado <strong>{money(invoice.advancedCents)}</strong>
             </p>
           )}
-          {invoice.advances.length > 0 && (
-            <ul className="deposits" aria-label="Adiantamentos">
-              {invoice.advances.map((advance) => (
-                <li key={advance.id} className="row">
-                  <small>
-                    Adiantado {money(advance.amountCents)} em {formatDate(advance.paidOn)}
-                    {advance.fromFloat ? ' · do float' : ' · de outro dinheiro'}
-                  </small>
-                  <RemoveButton
-                    path={`/api/advances/${advance.id}`}
-                    question="Remover esse adiantamento? O valor volta para a fatura."
-                    onRemoved={() => onChanged('Adiantamento removido.')}
-                  />
-                </li>
-              ))}
-            </ul>
+          {invoice.advances.length > 3 ? (
+            // Quitar tudo de uma pessoa cria um adiantamento por compra: a lista fica longa.
+            <details className="advances">
+              <summary>Ver os {invoice.advances.length} adiantamentos</summary>
+              {advances}
+            </details>
+          ) : (
+            invoice.advances.length > 0 && advances
           )}
           {boxes?.length === 0 && (
             <p className="muted">

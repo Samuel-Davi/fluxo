@@ -12,6 +12,7 @@ import {
   reallocateExpensesInput,
   reallocateExpensesResponse,
   settlementResponse,
+  settlePersonParams,
   updateInstallmentInput,
   updateInvoiceDatesInput,
   updateInvoiceDatesResponse,
@@ -30,6 +31,7 @@ import {
   removeSettlement,
   settleShare,
 } from './invoices.repository.js'
+import { settlePerson } from './settle-person.repository.js'
 
 // Faturas, ajuste de parcela e quitação. As respostas são filtradas pelos schemas.
 export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
@@ -132,6 +134,24 @@ export const invoicesRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
     async (request, reply) => {
       const row = await settleShare(app.prisma, request.user.id, request.params.id, request.body)
       return reply.status(201).send({ ...row, paidOn: toDateText(row.paidOn) })
+    },
+  )
+
+  app.post(
+    '/invoices/:id/people/:personId/settlements',
+    {
+      schema: {
+        tags,
+        summary: 'Quita (toda ou em parte) a parte de uma pessoa na fatura inteira',
+        params: settlePersonParams,
+        body: createSettlementInput,
+        response: { 201: invoiceDetailResponse },
+      },
+    },
+    async (request, reply) => {
+      const { user, params, body } = request
+      const invoice = await settlePerson(app.prisma, user.id, params.id, params.personId, body)
+      return reply.status(201).send(invoice)
     },
   )
 

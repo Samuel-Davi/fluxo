@@ -362,6 +362,61 @@ describe('faturas', () => {
     expect(writes[0]?.body).not.toHaveProperty('boxId')
   })
 
+  describe('quitar tudo de uma pessoa', () => {
+    const noBoxes = { status: 200, body: { totalCents: 0, byAccount: [], boxes: [] } }
+    const path = (personId: string) => `/api/invoices/old/people/${personId}/settlements`
+    const people = [
+      { personId: 'p1', personName: 'Eu', totalCents: 1500, paidCents: 0, missingCents: 1500 },
+      { personId: 'p2', personName: 'Ana', totalCents: 1500, paidCents: 500, missingCents: 1000 },
+    ]
+    const open = (body: object = {}) =>
+      openApp('/faturas', {
+        ...routes,
+        'GET /api/invoices/old': { status: 200, body: { ...detail('old').body, people, ...body } },
+        'GET /api/savings': noBoxes,
+        [`POST ${path('p1')}`]: { status: 201, body: {} },
+        [`POST ${path('p2')}`]: { status: 201, body: {} },
+      })
+
+    it('adianta a minha parte inteira de uma vez, com Desfazer', async () => {
+      const { writes } = open()
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: 'Quitar tudo de Eu' }))
+      expect(screen.getByLabelText<HTMLInputElement>('Valor pago (R$)').value).toBe('15,00')
+      expect(screen.getByLabelText<HTMLInputElement>('Só quitar').checked).toBe(true)
+      await user.click(screen.getByLabelText('Adiantar a fatura'))
+      await user.click(screen.getByRole('button', { name: 'Confirmar quitação' }))
+
+      expect(await screen.findByRole('button', { name: 'Desfazer' })).toBeDefined()
+      expect(screen.queryByRole('button', { name: 'Confirmar quitação' })).toBeNull()
+      expect(writes).toHaveLength(1)
+      expect(writes[0]).toMatchObject({
+        method: 'POST',
+        path: path('p1'),
+        body: { amountCents: 1500, destination: 'ADVANCE' },
+      })
+    })
+
+    it('quem já pagou tudo não tem o botão', async () => {
+      open({ people: [people[0], { ...people[1], paidCents: 1500, missingCents: 0 }] })
+      expect(await screen.findByRole('button', { name: 'Quitar tudo de Eu' })).toBeDefined()
+      expect(screen.queryByRole('button', { name: 'Quitar tudo de Ana' })).toBeNull()
+    })
+
+    it('com o filtro de responsável, só a pessoa filtrada aparece', async () => {
+      openApp('/faturas?fatura=old&responsavel=p2', {
+        ...routes,
+        'GET /api/invoices/old?personId=p2': {
+          status: 200,
+          body: { ...detail('old').body, people },
+        },
+        'GET /api/savings': noBoxes,
+      })
+      expect(await screen.findByRole('button', { name: 'Quitar tudo de Ana' })).toBeDefined()
+      expect(screen.queryByRole('button', { name: 'Quitar tudo de Eu' })).toBeNull()
+    })
+  })
+
   it('fatura paga não pergunta o destino', async () => {
     const paid = { ...detail('old').body, paidOn: '2020-01-08' }
     const { writes } = openApp('/faturas', {

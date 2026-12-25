@@ -9,7 +9,7 @@ import { useFetch } from '../lib/useFetch.js'
 import { useSubmit } from '../lib/useSubmit.js'
 
 type Props = {
-  shareId: string
+  path: string // a rota que quita: uma parte só, ou tudo da pessoa na fatura
   personName: string
   isSelf: boolean
   missingCents: number
@@ -21,7 +21,7 @@ type Props = {
 // Quitar a parte de alguém e dizer para onde vai o dinheiro (float, adiantamento ou nada).
 // Fatura paga não pergunta: a API ignora o destino.
 export function SettleForm({
-  shareId,
+  path,
   personName,
   isSelf,
   missingCents,
@@ -47,7 +47,7 @@ export function SettleForm({
     const boxId = data.get('boxId')
     void run(async () => {
       await api.fetch(
-        `/api/shares/${shareId}/settlements`,
+        path,
         send('POST', {
           amountCents: requireCents(data.get('amount')),
           paidOn: data.get('paidOn'),

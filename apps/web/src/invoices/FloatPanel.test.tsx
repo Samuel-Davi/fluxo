@@ -162,6 +162,31 @@ describe('cofrinho da fatura', () => {
     expect(writes[0]).toMatchObject({ method: 'DELETE', path: '/api/advances/ad1' })
   })
 
+  it('com muitos adiantamentos, a lista começa recolhida', async () => {
+    const advances = ['a', 'b', 'c', 'd'].map((id) => ({
+      id,
+      amountCents: 1000,
+      paidOn: '2999-01-02',
+      fromFloat: false,
+      settlementId: `s-${id}`,
+    }))
+    const long = {
+      ...invoice,
+      advancedCents: 4000,
+      people: [],
+      items: [],
+      floatPart: null,
+      advances,
+    }
+    openApp('/faturas', {
+      ...routes({ advancedCents: 4000 }),
+      'GET /api/invoices/f1': { status: 200, body: long },
+      'GET /api/savings': savings(),
+    })
+    const summary = await within(await panel()).findByText('Ver os 4 adiantamentos')
+    expect(summary.closest('details')!.open).toBe(false)
+  })
+
   it('atualiza o float com caixinha e valor, e o valor padrão é o que falta guardar', async () => {
     const user = userEvent.setup()
     const { writes } = openApp('/faturas', {

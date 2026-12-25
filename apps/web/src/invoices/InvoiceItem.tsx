@@ -84,7 +84,7 @@ export function InvoiceItem({ item, dueDate, invoice, onChanged, onUnchanged }: 
           )}
           {open === share.id && (
             <SettleForm
-              shareId={share.id}
+              path={`/api/shares/${share.id}/settlements`}
               personName={share.personName}
               isSelf={share.isSelf}
               missingCents={share.missingCents}
