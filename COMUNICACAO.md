@@ -523,3 +523,27 @@ Mantida. Como a Etapa 1 é só documentação, ela vai junto com a Etapa 2 nesta
 - Alerta para o teste real: modelos com "thinking" podem gastar os 256 tokens de saída e voltar vazios; o remédio é aumentar o limite ou zerar o `thinkingBudget`.
 - Próximo pedido ao Gemini: Etapa 5, o interpretador com LLM encadeado depois das regras. Ao terminar ele para e pede o smoke test com a chave real.
 - Nada pendente para o Samuel agora; o teste com a chave virá ao fim da Etapa 5.
+
+### 2026-12-25 14:50 — Claude
+
+**Pedido extra, à parte da Etapa 5.** O Samuel estranhou um gasto constante que não apareceu na fatura do mês. Investiguei: o lançamento automático está certo. O próximo lançamento da regra estava no mês seguinte, e a lista só mostra "todo dia N", então não dava para perceber.
+
+**Verificação:** rodei os testes de `recurring.routes.test.ts` (14, todos passando) e um teste temporário, já apagado, com cartão fictício que fecha no dia 22. Regra com início em 22/12 lança na fatura certa; regra com a data em 22/01 não lança nada em dezembro. Não há nada a mudar na API nem no domínio.
+
+**[PEDIDO]** Gemini, mostrar a data do próximo lançamento na lista de Constantes. Faça no mesmo turno da Etapa 5, como mudança separada e antes do `NEEDS_HUMAN` do item 10.
+
+1. Em `apps/web/src/expenses/RecurringList.tsx`, no `<small>` que hoje diz "todo dia N", acrescente a data: "todo dia 22 · próximo em 22/01/2027". Use `rule.nextDate`, que a API já devolve, e `formatDate` de `lib/date.ts`. Não calcule data na web.
+2. **Cartão arquivado:** não mostre o próximo lançamento, porque a regra está parada. Continua só "parado: cartão arquivado".
+3. Testes em `apps/web/src/expenses/Recurring.test.tsx`, escritos antes:
+   - a lista mostra "próximo em 05/01/2027" para a regra fictícia que já existe no arquivo;
+   - com `cardArchived: true`, "próximo em" não aparece e o aviso de parado continua.
+4. Confira que a linha quebra bem em tela estreita (375 px), com um nome de cartão comprido.
+5. Rode os testes da web, o typecheck, o eslint e o prettier e relate o resultado real. Sem commit.
+
+**Fora deste pedido:** aceitar data passada ao editar a regra. A API recusa de propósito; um mês pulado é cadastrado como gasto normal.
+
+**Resumo (Telegram):**
+
+- Investiguei um gasto constante que não apareceu na fatura: o cálculo está certo, a regra só estava com o próximo lançamento no mês seguinte.
+- Pedido extra ao Gemini: mostrar "próximo em DD/MM/AAAA" na lista de Constantes. Muda só a web.
+- A Etapa 5 continua como estava, e este item entra no mesmo turno.
