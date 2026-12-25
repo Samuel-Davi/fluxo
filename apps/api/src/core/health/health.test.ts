@@ -19,4 +19,11 @@ describe('GET /health', () => {
     expect(res.statusCode).toBe(200)
     expect(res.json()).toMatchObject({ status: 'ok' })
   })
+
+  it('também responde 200 em /api/health (repassado pela Vercel)', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/health' })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toMatchObject({ status: 'ok' })
+  })
 })

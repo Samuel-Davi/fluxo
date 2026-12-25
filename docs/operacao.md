@@ -4,7 +4,7 @@ Produção e tarefas de manutenção. Para rodar localmente, veja o [README](../
 
 ## Produção
 
-- API: <https://fluxo-jkrs.onrender.com> (`GET /health`). Fica no plano gratuito do Render, que dorme após um tempo parado: a primeira chamada pode levar cerca de um minuto.
+- API: <https://fluxo-jkrs.onrender.com> (`GET /health` e `GET /api/health`). Fica no plano gratuito do Render, que dorme após um tempo parado: a primeira chamada pode levar cerca de um minuto. A web chama `GET /api/health` (repassado pela Vercel) na abertura para acordar o servidor antes de renovar a sessão.
 - Web: <https://fluxo-web-roan.vercel.app>, na Vercel, repassando `/api/*` para a API ([ADR 0011](adr/0011-web-na-vercel.md)). Publicada pelo job `deploy-web` com os segredos `VERCEL_TOKEN`, `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID`.
 - Banco: PostgreSQL no Neon, com a URL direta (sem `-pooler`) em `DATABASE_URL` ([ADR 0009](adr/0009-banco-no-neon.md)). Acrescente `connect_timeout=15` à URL: o Neon desliga o banco quando fica parado, e os 5 segundos padrão do Prisma não bastam para ele acordar no build (`P1001`).
 - Deploy: o job `deploy` do GitHub Actions chama o Deploy Hook do Render quando a `main` passa no CI. O build aplica as migrations (`prisma migrate deploy`).
