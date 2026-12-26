@@ -397,6 +397,44 @@ describe('faturas', () => {
       })
     })
 
+    it('quitar parte começa sem valor, diz quanto falta e envia só o que foi pago', async () => {
+      const { writes } = open()
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: 'Quitar parte da fatura de Ana' }))
+      const amount = screen.getByLabelText<HTMLInputElement>('Valor pago (R$)')
+      expect(amount.value).toBe('')
+      expect(screen.getByText(/da compra mais antiga para a mais nova/).textContent).toContain(
+        '10,00',
+      )
+      await user.type(amount, '8,00')
+      await user.click(screen.getByLabelText('Adiantar a fatura'))
+      await user.click(screen.getByRole('button', { name: 'Confirmar quitação' }))
+      await waitFor(() => expect(writes).toHaveLength(1))
+      expect(writes[0]).toMatchObject({
+        path: path('p2'),
+        body: { amountCents: 800, destination: 'ADVANCE' },
+      })
+    })
+
+    it('valor acima do que falta avisa e não envia nada', async () => {
+      const { writes } = open()
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: 'Quitar parte da fatura de Ana' }))
+      await user.type(screen.getByLabelText('Valor pago (R$)'), '10,01')
+      await user.click(screen.getByRole('button', { name: 'Confirmar quitação' }))
+      expect((await screen.findByRole('alert')).textContent).toMatch(/passa do que falta.*10,00/)
+      expect(writes).toHaveLength(0)
+    })
+
+    it('explica o destino escolhido', async () => {
+      open()
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: 'Quitar tudo de Eu' }))
+      expect(screen.getByText(/A fatura continua com o mesmo valor a pagar/)).toBeDefined()
+      await user.click(screen.getByLabelText('Adiantar a fatura'))
+      expect(screen.getByText(/já foi pago ao banco/)).toBeDefined()
+    })
+
     it('quem já pagou tudo não tem o botão', async () => {
       open({ people: [people[0], { ...people[1], paidCents: 1500, missingCents: 0 }] })
       expect(await screen.findByRole('button', { name: 'Quitar tudo de Eu' })).toBeDefined()
