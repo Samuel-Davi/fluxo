@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { useFinanceApp } from '../../../test/app.js'
 import { financeUser } from '../../../test/finance.js'
+import type { PrismaClient } from '../../../generated/prisma/client.js'
+import { settlePerson } from './settle-person.repository.js'
 
 type Person = { personId: string; personName: string; paidCents: number; missingCents: number }
 type Detail = {
@@ -108,6 +110,41 @@ describe('quitar a parte de uma pessoa na fatura inteira', () => {
     expect(await detail(id)).toMatchObject({ advancedCents: 0 })
     expect(await ctx.app.prisma.settlement.count()).toBe(0)
   })
+
+  // Com o servidor e o banco gratuitos, uma ida ao banco por compra passava do tempo da transação.
+  it.each(['ADVANCE', 'FLOAT', 'NONE'] as const)(
+    'o número de consultas não cresce com o de compras (%s)',
+    async (destination) => {
+      const account = await ctx.me.call<{ id: string }>('POST', '/api/accounts', { name: 'Roxa' })
+      await ctx.me.call('POST', '/api/savings', {
+        name: 'Caixinha Roxa',
+        accountId: account.body.id,
+        amountCents: 0,
+      })
+      let queries = 0
+      const counting = ctx.app.prisma.$extends({
+        query: {
+          $allOperations: ({ args, query }) => {
+            queries++
+            return query(args)
+          },
+        },
+      }) as unknown as PrismaClient
+      const queriesFor = async (person: string, purchases: number) => {
+        const personId = await ctx.me.person(person)
+        const split = { mode: 'equal', personIds: [personId] }
+        for (let n = 0; n < purchases; n++) await ctx.me.expense({ totalCents: 100, split })
+        const invoice = await ctx.app.prisma.invoice.findFirstOrThrow()
+        const input = { amountCents: purchases * 100, destination }
+        queries = 0
+        const paid = await settlePerson(counting, ctx.me.user.id, invoice.id, personId, input)
+        expect(paid.people.find((p) => p.personId === personId)!.missingCents).toBe(0)
+        return queries
+      }
+      await queriesFor('Ana', 1) // cria a parte de float: os dois seguintes partem do mesmo estado
+      expect(await queriesFor('Caio', 8)).toBe(await queriesFor('Bia', 2))
+    },
+  )
 
   it('fatura ou pessoa de outro usuário é 404', async () => {
     const { id, ana } = await setup()

@@ -2,13 +2,15 @@ import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
 import { useAuth } from './AuthContext.js'
 import { Loading } from './Loading.js'
+import { Unavailable } from './Unavailable.js'
 
 export function LoginPage() {
-  const { status, login } = useAuth()
+  const { status, login, retry } = useAuth()
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
 
   if (status === 'loading') return <Loading />
+  if (status === 'unavailable') return <Unavailable onRetry={retry} />
   if (status === 'in') return <Navigate to="/" replace />
 
   async function submit(event: FormEvent<HTMLFormElement>) {

@@ -1072,6 +1072,12 @@ section[aria-label='Cofrinho'] .actions {
   margin-top: 0.5rem;
 }
 
+.person .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 /* ---------- ordem dos cartões ---------- */
 
 .order {
@@ -1185,6 +1191,21 @@ select {
   border-radius: 14px;
   background: var(--card);
   font-weight: 600;
+}
+
+/* A opção fica ao lado do texto; a linha inteira é o alvo de toque. */
+fieldset:not(.chips) > label:has(> input[type='radio']) {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+}
+
+fieldset:not(.chips) > label > input[type='radio'] {
+  width: 1.25rem;
+  min-height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 button {

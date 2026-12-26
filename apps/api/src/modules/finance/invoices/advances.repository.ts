@@ -1,5 +1,5 @@
 import type { CreateAdvanceInput, SettlementDestination } from '@fluxo/shared'
-import type { PrismaClient } from '../../../generated/prisma/client.js'
+import type { Prisma, PrismaClient } from '../../../generated/prisma/client.js'
 import { AppError } from '../../../core/errors/app-error.js'
 import { notFound, today } from '../refs.js'
 import type { SavingsBox, SavingsPart } from '../../../generated/prisma/client.js'
@@ -56,12 +56,65 @@ function remember(state: DestinationState, part: SavingsPart | null, box: Saving
   if (box && !state.boxes.some((b) => b.id === box.id)) state.boxes.push(boxSnapshot(box))
 }
 
-// A fatura da parcela de uma quitação, com o cartão (o nome da parte vem dele).
-const invoiceOfShare = (tx: Tx, shareId: string) =>
-  tx.invoice.findFirst({
-    where: { installments: { some: { shares: { some: { id: shareId } } } } },
-    include: { card: { select: { name: true } }, floatPart: { include: { box: true } } },
+// A fatura com o que o destino usa: o cartão (o nome da parte vem dele) e a parte de float.
+const destinationInvoice = {
+  card: { select: { name: true } },
+  floatPart: { include: { box: true } },
+} satisfies Prisma.InvoiceInclude
+type DestinationInvoice = Prisma.InvoiceGetPayload<{ include: typeof destinationInvoice }>
+
+export const invoiceForDestination = (tx: Tx, id: string) =>
+  tx.invoice.findUniqueOrThrow({ where: { id }, include: destinationInvoice })
+
+/**
+ * Soma na parte de float da fatura (e no saldo da caixinha), criando a parte se faltar. Devolve a
+ * parte; o estado de antes vai para `state`, para o desfazer.
+ */
+export async function depositFloat(
+  tx: Tx,
+  userId: string,
+  invoice: DestinationInvoice,
+  amountCents: number,
+  boxId: string | undefined,
+  state: DestinationState,
+): Promise<string> {
+  const day = await today(tx, userId)
+  const part = invoice.floatPart
+  if (part && !part.archivedAt && !part.box.archivedAt) {
+    // A fatura já tem parte: ela manda na caixinha.
+    remember(state, part, part.box)
+    await tx.savingsPart.update({
+      where: { id: part.id },
+      data: { amountCents: part.amountCents + amountCents },
+    })
+    await shiftBoxBalance(tx, part.box, amountCents, day)
+    return part.id
+  }
+  const chosen = boxId ?? (await defaultFloatBox(tx, userId))?.id
+  if (!chosen) throw new AppError(409, 'NO_BOX', 'Crie uma caixinha para guardar o float.')
+  const box = await activeBox(tx, userId, chosen)
+  remember(state, part, box)
+  await shiftBoxBalance(tx, box, amountCents, day)
+  if (part) {
+    // Arquivada à mão: volta do arquivo, como no PUT do float.
+    await tx.savingsPart.update({
+      where: { id: part.id },
+      data: { boxId: box.id, amountCents, archivedAt: null },
+    })
+    return part.id
+  }
+  const created = await tx.savingsPart.create({
+    data: {
+      userId,
+      boxId: box.id,
+      name: floatPartName(invoice.card.name, toDateText(invoice.dueDate)),
+      amountCents,
+      invoiceId: invoice.id,
+    },
   })
+  state.createdPartIds.push(created.id)
+  return created.id
+}
 
 /**
  * Manda o dinheiro de uma quitação para o destino: soma na parte de float da fatura (e no saldo da
@@ -77,7 +130,13 @@ export async function applyDestination(
   boxId?: string,
   state: DestinationState = newDestinationState(),
 ): Promise<SettlementDestination> {
-  const invoice = destination === 'NONE' ? null : await invoiceOfShare(tx, settlement.shareId)
+  const invoice =
+    destination === 'NONE'
+      ? null
+      : await tx.invoice.findFirst({
+          where: { installments: { some: { shares: { some: { id: settlement.shareId } } } } },
+          include: destinationInvoice,
+        })
   if (!invoice || invoice.paidAt) return 'NONE'
   const { amountCents } = settlement
   let floatPartId: string | null = null
@@ -93,44 +152,7 @@ export async function applyDestination(
       },
     })
   } else {
-    const day = await today(tx, userId)
-    const part = invoice.floatPart
-    if (part && !part.archivedAt && !part.box.archivedAt) {
-      // A fatura já tem parte: ela manda na caixinha.
-      remember(state, part, part.box)
-      floatPartId = part.id
-      await tx.savingsPart.update({
-        where: { id: part.id },
-        data: { amountCents: part.amountCents + amountCents },
-      })
-      await shiftBoxBalance(tx, part.box, amountCents, day)
-    } else {
-      const chosen = boxId ?? (await defaultFloatBox(tx, userId))?.id
-      if (!chosen) throw new AppError(409, 'NO_BOX', 'Crie uma caixinha para guardar o float.')
-      const box = await activeBox(tx, userId, chosen)
-      remember(state, part, box)
-      if (part) {
-        // Arquivada à mão: volta do arquivo, como no PUT do float.
-        floatPartId = part.id
-        await tx.savingsPart.update({
-          where: { id: part.id },
-          data: { boxId: box.id, amountCents, archivedAt: null },
-        })
-      } else {
-        const created = await tx.savingsPart.create({
-          data: {
-            userId,
-            boxId: box.id,
-            name: floatPartName(invoice.card.name, toDateText(invoice.dueDate)),
-            amountCents,
-            invoiceId: invoice.id,
-          },
-        })
-        state.createdPartIds.push(created.id)
-        floatPartId = created.id
-      }
-      await shiftBoxBalance(tx, box, amountCents, day)
-    }
+    floatPartId = await depositFloat(tx, userId, invoice, amountCents, boxId, state)
   }
   await tx.settlement.update({ where: { id: settlement.id }, data: { destination, floatPartId } })
   return destination
