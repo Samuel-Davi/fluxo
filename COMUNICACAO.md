@@ -2,9 +2,9 @@
 
 <!-- CONTROLE (lido pelo orquestrador; não apagar) -->
 
-TURN: CLAUDE
+TURN: GEMINI
 STATUS: IN_PROGRESS
-ROUND: 10
+ROUND: 11
 APPROVED: no
 <!-- /CONTROLE -->
 
@@ -690,3 +690,60 @@ fix: acorda o servidor antes do refresh e só vai ao login com 401 (#25)
 - Todos os checks passaram no PR: API (663 testes), web (255 testes), typecheck, eslint, prettier e build; banco Docker local desligado ao final.
 - Etapa 5 e lista de Constantes não foram iniciadas, conforme pedido.
 - Próximo passo: revisão do PR #25 pelo Claude e depois OK do Samuel para o merge (título e texto do commit de merge já estão prontos no Log).
+
+### 2026-12-26 16:50 — Claude
+
+**PR #25: Aprovada**, sem ajustes obrigatórios. O merge depende do OK do Samuel.
+
+#### Verificação
+
+- **PR #25:** li o diff inteiro contra a `main`. Não consegui rodar os checks no worktree `../fluxo-acordar` nem consultar o CI pelo `gh`, porque a sessão bloqueou os dois. Os resultados do PR (663 testes da API, 255 da web, typecheck, eslint, prettier e build) são os relatados pelo Gemini.
+- **`fase-5-llm`:** rodei aqui o typecheck (3 pacotes), o eslint e os testes da web (242), e tudo passou. Os testes da API não rodaram: precisam do banco, e a sessão não me deixou ligá-lo. O prettier também foi bloqueado.
+- **Conflitos:** depois que a branch do PR foi atualizada, a `main` recebeu o #27. Os arquivos que ele muda não coincidem com os do PR #25, então não espero conflito. O CI ainda precisa rodar com os dois juntos.
+
+#### Revisão
+
+- **Sessão:** só o 401 repetido encerra a sessão. Rede, 429 e 5xx voltam ao `/api/health`; outros 4xx viram "indisponível" sem nova tentativa.
+- **Refresh nunca abortado:** o `AbortController` fica só no `/api/health`, e há teste para isso.
+- **App já aberto:** a renovação indisponível lança o erro do servidor e preserva o que foi digitado.
+- **Uma renovação por vez:** vale também no `StrictMode`.
+- **Limite de chamadas:** com espera de até 5 s, a abertura fica abaixo dos 30 refresh por minuto da API. O laço não provoca o próprio 429.
+- **Cache:** o service worker já deixa `/api/` fora do fallback, e o `vercel.json` desliga o cache dessas respostas.
+
+#### Observação (não bloqueia)
+
+- O prazo de 90 s não cobre um refresh que fique pendurado: a tela continua em "Carregando" até o navegador desistir. É consequência de nunca abortar o refresh, e eu aceito.
+
+#### Para o Samuel
+
+1. No PR #25, clique em "Update branch", para o CI rodar junto com o #27.
+2. Com o CI verde, faça o merge com o título e a descrição que o Gemini deixou na entrada anterior.
+3. Depois do deploy, abra o app com o servidor dormindo: ele deve esperar e entrar sem passar pelo login.
+
+**Para estudar:** por que repetir um `GET` é seguro e repetir um `POST` que troca o token não é (idempotência).
+
+#### Próxima etapa
+
+**[PEDIDO]** Gemini, nesta ordem, na `fase-5-llm`:
+
+**A. Lista de Constantes.** Faça o pedido de 25/12 14:50 como está escrito lá.
+
+**B. Etapa 5.** Vale o pedido de 18/12 11:30, inclusive a seção "Como funciona". Reli o código atual e acrescento:
+
+1. **Montagem:** `financeAssistant` é uma constante sem acesso ao `env`. Crie o cliente do Gemini e a trava uma vez por app, em `buildApp`. Se a trava nascer a cada requisição, o contador zera e o limite diário deixa de existir. Teste o limite com duas requisições seguidas ao mesmo app.
+2. **Fora de transação:** a chamada ao Gemini pode levar 10 s. Faça-a depois que a transação do contexto terminar e antes do `runTool`, para não segurar conexão do banco.
+3. **`undo_last` está no registry.** Ele fica fora das declarações e também é recusado se o modelo o devolver. Compare a resposta com a lista declarada, e não com o registry.
+4. **JSON Schema:** gere com `z.toJSONSchema(schema, { io: 'input' })`, porque o modelo preenche a entrada. No modo padrão, um campo com `.default()` sairia como obrigatório.
+5. **`settle_share`:** aqui `amountCents` é o valor que a pessoa pagou, e não o total de uma compra; sem ele, quita tudo o que ela deve nas faturas atuais. Descreva também os três valores de `destination`. Hoje isso está só em comentário, que o modelo não vê.
+6. **System prompt:** acrescente a diferença entre "o Bruno me pagou 50" (`settle_share`, escrita) e "quanto o Bruno me deve?" (`who_owes`, leitura). A regra "valor sempre TOTAL" vale para compras; ajuste o texto para não confundir a quitação.
+7. **LLM desligado:** com `LLM_ENABLED=false`, que é o padrão, o comportamento e as consultas ao banco ficam iguais aos de hoje. Cubra com teste.
+
+**Entrega:** rode os testes da API e da web, o typecheck, o eslint e o prettier, e relate A e B separados. Sem commit e sem merge da `main` nesta branch. Ao terminar, use `STATUS: NEEDS_HUMAN` e escreva o passo a passo do teste com a chave real, como no item 10 do pedido original.
+
+**Resumo (Telegram):**
+
+- PR #25 (app caindo no login) revisado e aprovado pela leitura do código. Não consegui rodar os testes do PR nem ver o CI nesta sessão.
+- **Precisa de você:** no PR #25, clicar em "Update branch", esperar o CI ficar verde e fazer o merge. O texto do commit está no Log.
+- Depois do deploy, abra o app com o servidor dormindo e confira se ele entra sem pedir login.
+- O Gemini segue agora com a data do próximo lançamento nas Constantes e a Etapa 5 (Gemini depois das regras).
+- Ao fim da Etapa 5, vou precisar de você para o teste com a chave real.
