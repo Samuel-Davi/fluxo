@@ -56,6 +56,8 @@ export async function buildApp(env: Env) {
   }
 
   await app.register(healthRoutes)
+  // A Vercel só repassa /api/*; expor também aqui permite acordar o Render pela web.
+  await app.register(healthRoutes, { prefix: '/api' })
   await app.register(authPlugin, { jwtSecret: env.JWT_SECRET })
   await app.register(authRoutes, {
     prefix: '/api/auth',
