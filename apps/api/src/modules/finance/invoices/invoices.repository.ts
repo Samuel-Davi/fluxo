@@ -6,12 +6,7 @@ import { floatOf } from '../domain/float.js'
 import { summarize } from '../domain/summary.js'
 import { notFound, today } from '../refs.js'
 import { audit, inUserTransaction, toDate, toDateText, type Tx } from '../write.js'
-import {
-  applyDestination,
-  newDestinationState,
-  revertDestination,
-  type DestinationState,
-} from './advances.repository.js'
+import { applyDestination, newDestinationState, revertDestination } from './advances.repository.js'
 import { invoicesOfCard, type CardDays } from './allocate.js'
 
 const live = { transaction: { deletedAt: null } } satisfies Prisma.InstallmentWhereInput
@@ -299,61 +294,51 @@ export function moveInstallment(prisma: PrismaClient, userId: string, id: string
   })
 }
 
-export const settleShare = (
+export function settleShare(
   prisma: PrismaClient,
   userId: string,
   shareId: string,
   input: CreateSettlementInput,
-) => inUserTransaction(prisma, userId, (tx) => settleShareIn(tx, userId, shareId, input))
-
-/** O mesmo, dentro de uma transação que já existe (usar só dentro de `inUserTransaction`). */
-export async function settleShareIn(
-  tx: Tx,
-  userId: string,
-  shareId: string,
-  input: CreateSettlementInput,
-  // Quem quita várias de uma vez registra uma ação só, juntando o estado de antes em `state`.
-  {
-    record = true,
-    state = newDestinationState(),
-  }: { record?: boolean; state?: DestinationState } = {},
 ) {
-  const share = await tx.share.findFirst({
-    where: { id: shareId, installment: { transaction: { userId, deletedAt: null } } },
-    include: { settlements: { select: { amountCents: true } } },
-  })
-  if (!share) throw notFound('Parte não encontrada.')
-  const [totals] = summarize([{ ...share, paidCents: paidOf(share.settlements) }]).byPerson.values()
-  if (input.amountCents > totals!.missingCents) {
-    throw new AppError(409, 'EXCEEDS_REMAINING', 'O valor passa do que falta pagar.')
-  }
+  return inUserTransaction(prisma, userId, async (tx) => {
+    const share = await tx.share.findFirst({
+      where: { id: shareId, installment: { transaction: { userId, deletedAt: null } } },
+      include: { settlements: { select: { amountCents: true } } },
+    })
+    if (!share) throw notFound('Parte não encontrada.')
+    const [totals] = summarize([
+      { ...share, paidCents: paidOf(share.settlements) },
+    ]).byPerson.values()
+    if (input.amountCents > totals!.missingCents) {
+      throw new AppError(409, 'EXCEEDS_REMAINING', 'O valor passa do que falta pagar.')
+    }
 
-  const settlement = await tx.settlement.create({
-    data: {
-      shareId,
-      amountCents: input.amountCents,
-      paidOn: toDate(input.paidOn ?? (await today(tx, userId))),
-      note: input.note || null,
-    },
-  })
-  // Quitação de parte que não é minha pode guardar o dinheiro no float ou adiantar a fatura.
-  const destination = await applyDestination(
-    tx,
-    userId,
-    settlement,
-    input.destination ?? 'NONE',
-    input.boxId,
-    state,
-  )
-  if (record) {
+    const settlement = await tx.settlement.create({
+      data: {
+        shareId,
+        amountCents: input.amountCents,
+        paidOn: toDate(input.paidOn ?? (await today(tx, userId))),
+        note: input.note || null,
+      },
+    })
+    const state = newDestinationState()
+    // Quitação de parte que não é minha pode guardar o dinheiro no float ou adiantar a fatura.
+    const destination = await applyDestination(
+      tx,
+      userId,
+      settlement,
+      input.destination ?? 'NONE',
+      input.boxId,
+      state,
+    )
     await audit(tx, userId, {
       entityType: 'Settlement',
       entityId: settlement.id,
       action: 'create',
       payload: state,
     })
-  }
-  return { ...settlement, destination, remainingCents: totals!.missingCents - input.amountCents }
+    return { ...settlement, destination, remainingCents: totals!.missingCents - input.amountCents }
+  })
 }
 
 /** A parte volta a ficar em aberto. Uma fatura já paga continua paga. */
