@@ -992,6 +992,7 @@ section[aria-label='Cofrinho'] .actions {
 .list li > small,
 .box > small {
   grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 
 .incomes li > strong + span {

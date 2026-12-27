@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from '../auth/AuthContext.js'
 import { send } from '../lib/api.js'
+import { formatDate } from '../lib/date.js'
 import type { Card, Person, RecurringRule } from '../lib/types.js'
 import { useSubmit } from '../lib/useSubmit.js'
 import { BankIcon } from '../ui/BankIcon.js'
@@ -41,7 +42,9 @@ export function RecurringList({ rules, cards, people, onChanged }: Props) {
             <small>
               <BankIcon name={rule.cardName} />
               {rule.cardName} · todo dia {rule.dayOfMonth}
-              {rule.cardArchived && ' · parado: cartão arquivado'}
+              {rule.cardArchived
+                ? ' · parado: cartão arquivado'
+                : ` · próximo em ${formatDate(rule.nextDate)}`}
             </small>
             {editing === rule.id ? (
               <div className="wide">

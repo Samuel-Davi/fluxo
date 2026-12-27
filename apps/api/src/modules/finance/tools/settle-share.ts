@@ -12,10 +12,29 @@ import type { Tx } from '../write.js'
 const NAME = 'settle_share'
 
 const args = z.object({
-  person: z.string().trim().min(1).max(60),
-  amountCents: centsField.optional(), // sem valor: tudo o que a pessoa deve
-  card: z.string().trim().min(1).max(60).optional(),
-  destination: settlementDestination.optional(), // sem destino: float se há caixinha, senão só quitar
+  person: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .describe('Nome ou apelido da pessoa que pagou o que devia'),
+  amountCents: centsField
+    .optional()
+    .describe(
+      'Valor em centavos inteiros que a pessoa pagou (ex.: R$ 50 = 5000); omita para quitar tudo o que ela deve nas faturas atuais',
+    ),
+  card: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe('Nome ou apelido do cartão; omita para considerar todos os cartões'),
+  destination: settlementDestination
+    .optional()
+    .describe(
+      'Destino do valor pago: FLOAT (guardar no float/caixinha da fatura), ADVANCE (adiantar a fatura) ou NONE (apenas quitar sem mover dinheiro); omita se não mencionado',
+    ),
 })
 type Args = z.infer<typeof args>
 

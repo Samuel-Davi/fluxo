@@ -8,10 +8,26 @@ import { toDate, type Tx } from '../write.js'
 import { findCard } from './find-card.js'
 
 const args = z.object({
-  merchant: z.string().trim().min(1).max(60).optional(), // categoria, loja ou descrição
-  card: z.string().trim().min(1).max(60).optional(),
-  from: dateField.optional(),
-  to: dateField.optional(),
+  merchant: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe('Categoria, loja ou trecho da descrição para filtrar'),
+  card: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe('Nome ou apelido do cartão; omita para somar todos os cartões'),
+  from: dateField
+    .optional()
+    .describe('Data inicial do período em YYYY-MM-DD (inclusive); omita para o mês atual'),
+  to: dateField
+    .optional()
+    .describe('Data final do período em YYYY-MM-DD (inclusive); omita para o mês atual'),
 })
 type Args = z.infer<typeof args>
 

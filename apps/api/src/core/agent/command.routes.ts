@@ -12,9 +12,17 @@ import {
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod'
 import type { PrismaClient } from '../../generated/prisma/client.js'
 import type { Tx } from '../db/transaction.js'
+import type { LlmGuard } from '../llm/guard.js'
 import type { Context, Fields, Interpreter } from './interpreter.js'
 import { cancelPending, confirmPending, runTool, type AgentDeps } from './pending.js'
 import type { ToolRegistry } from './registry.js'
+
+export type FallbackInterpreter = {
+  /** Fica gravado na pendência quando o interpretador de reserva propõe a escrita. */
+  name: string
+  guard: LlmGuard
+  interpret: Interpreter
+}
 
 export type Assistant = {
   tools: ToolRegistry
@@ -23,6 +31,8 @@ export type Assistant = {
   interpret: Interpreter
   /** Fica gravado na pendência: qual interpretador propôs a escrita. */
   interpreterName: string
+  /** Interpretador de reserva (ex.: Gemini na demonstração), chamado só no "não entendi". */
+  fallback?: FallbackInterpreter
   /** Põe os dados do módulo em dia antes de o assistente lê-los. */
   refresh?: (prisma: PrismaClient, userId: string) => Promise<void>
 }
@@ -58,14 +68,34 @@ export const commandRoutes: FastifyPluginCallbackZod<{ assistant: Assistant }> =
     async (request) => {
       const userId = request.user.id
       const context = await app.prisma.$transaction((tx) => assistant.context(tx, userId))
-      const found = await assistant.interpret(request.body.text, context)
-      if (found.kind === 'not_understood') return notUnderstood(found.fields)
+      const primary = await assistant.interpret(request.body.text, context)
 
-      // Chamada que a ferramenta não aceita é frase mal entendida, e não erro de quem digitou.
-      const tool = assistant.tools.get(found.tool)
-      if (!tool?.input.safeParse(found.args).success) return notUnderstood({})
+      if (primary.kind === 'call') {
+        // Chamada que a ferramenta não aceita é frase mal entendida, e não erro de quem digitou.
+        const tool = assistant.tools.get(primary.tool)
+        if (!tool?.input.safeParse(primary.args).success) return notUnderstood({})
+        return runTool(deps, userId, primary, assistant.interpreterName)
+      }
 
-      return runTool(deps, userId, found, assistant.interpreterName)
+      const { fields } = primary
+      const fallback = assistant.fallback
+      if (!fallback) return notUnderstood(fields)
+
+      // Busca o e-mail só no caminho do fallback para não acrescentar consulta no uso normal.
+      const user = await app.prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true },
+      })
+      if (!user || !fallback.guard.acquire(user.email).allowed) return notUnderstood(fields)
+
+      // Chamada ao LLM acontece fora de transação do banco (pode levar até 10 s).
+      const secondary = await fallback.interpret(request.body.text, context)
+      if (secondary.kind === 'not_understood') return notUnderstood(fields)
+
+      const tool = assistant.tools.get(secondary.tool)
+      if (!tool?.input.safeParse(secondary.args).success) return notUnderstood(fields)
+
+      return runTool(deps, userId, secondary, fallback.name)
     },
   )
 

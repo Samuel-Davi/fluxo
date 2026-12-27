@@ -12,12 +12,33 @@ const { shape } = createExpenseInput
 
 // Cartão e pessoa chegam por nome ou apelido, nunca por id.
 const args = z.object({
-  card: z.string().trim().min(1).max(60).optional(),
-  description: shape.description,
-  amountCents: shape.totalCents,
-  date: shape.purchaseDate,
-  person: z.string().trim().min(1).max(60).optional(),
-  installments: shape.installmentCount.removeDefault().optional(),
+  card: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe('Nome ou apelido do cartão; omita se não mencionado'),
+  description: shape.description.describe('Descrição curta do gasto (ex.: Uber para casa, Pizza)'),
+  amountCents: shape.totalCents.describe(
+    'Valor TOTAL da compra em centavos inteiros, não da parcela (ex.: R$ 54 = 5400; R$ 10,98 = 1098)',
+  ),
+  date: shape.purchaseDate.describe(
+    'Data da compra em YYYY-MM-DD; omita se for hoje ou não mencionada',
+  ),
+  person: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe(
+      'Nome ou apelido do responsável pelo gasto; omita se for o próprio usuário ou não mencionado',
+    ),
+  installments: shape.installmentCount
+    .removeDefault()
+    .optional()
+    .describe('Número de parcelas de 1 a 48; omita ou use 1 para compra à vista'),
 })
 type Args = z.infer<typeof args>
 

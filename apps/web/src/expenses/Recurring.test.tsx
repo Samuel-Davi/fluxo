@@ -54,7 +54,7 @@ describe('gastos constantes', () => {
     })
     const list = await constants()
     expect(list.textContent).toContain('Assinatura fictícia')
-    expect(list.textContent).toContain('todo dia 5')
+    expect(list.textContent).toContain('todo dia 5 · próximo em 05/01/2027')
     await user.click(within(list).getByRole('button', { name: 'Editar' }))
     const amount = within(list).getByLabelText('Valor (R$)')
     await user.clear(amount)
@@ -118,5 +118,14 @@ describe('gastos constantes', () => {
     await user.click(within(await constants()).getByRole('button', { name: 'Encerrar' }))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(await screen.findByText('Gasto constante encerrado.')).toBeDefined()
+  })
+
+  it('não mostra o próximo lançamento quando o cartão está arquivado', async () => {
+    openApp('/gastos', {
+      'GET /api/recurring': { status: 200, body: [{ ...rule, cardArchived: true }] },
+    })
+    const list = await constants()
+    expect(list.textContent).toContain('parado: cartão arquivado')
+    expect(list.textContent).not.toContain('próximo em')
   })
 })

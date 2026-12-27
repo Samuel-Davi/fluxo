@@ -8,7 +8,8 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
-import { commandRoutes } from './core/agent/command.routes.js'
+import { commandRoutes, type Assistant } from './core/agent/command.routes.js'
+import { createLlmInterpreter } from './core/agent/llm-interpreter.js'
 import { authPlugin } from './core/auth/auth.plugin.js'
 import { authRoutes } from './core/auth/auth.routes.js'
 import { meRoutes } from './core/auth/me.routes.js'
@@ -16,6 +17,8 @@ import type { Env } from './core/config/env.js'
 import { prismaPlugin } from './core/db/prisma.plugin.js'
 import { errorHandler } from './core/errors/error-handler.js'
 import { healthRoutes } from './core/health/health.routes.js'
+import { createGeminiClient, type LlmClient } from './core/llm/gemini.js'
+import { createLlmGuard } from './core/llm/guard.js'
 import { securityPlugin } from './core/security/security.plugin.js'
 import { financeAssistant } from './modules/finance/agent.js'
 import { catalogRoutes } from './modules/finance/catalog/catalog.routes.js'
@@ -29,7 +32,12 @@ import { cardsRoutes } from './modules/finance/cards/cards.routes.js'
 import { peopleRoutes } from './modules/finance/people/people.routes.js'
 import { expensesRoutes } from './modules/finance/transactions/expenses.routes.js'
 
-export async function buildApp(env: Env) {
+export type AppOptions = {
+  /** Permite injetar um cliente de LLM simulado nos testes sem rede. */
+  llmClient?: LlmClient
+}
+
+export async function buildApp(env: Env, options: AppOptions = {}) {
   const app = Fastify({
     logger: env.NODE_ENV === 'test' ? false : { level: env.LOG_LEVEL },
     // Atrás do proxy do Render, para o rate limit ver o IP real (número de saltos confiáveis).
@@ -76,7 +84,31 @@ export async function buildApp(env: Env) {
   await app.register(savingsRoutes, { prefix: '/api/savings' })
   await app.register(partsRoutes, { prefix: '/api/parts' })
   await app.register(undoRoutes, { prefix: '/api' })
-  await app.register(commandRoutes, { prefix: '/api/agent', assistant: financeAssistant })
+  // Trava e cliente do LLM nascem uma vez por app, para o contador diário valer entre requisições.
+  const assistant: Assistant = env.LLM_ENABLED
+    ? {
+        ...financeAssistant,
+        fallback: {
+          name: 'gemini',
+          guard: createLlmGuard({
+            enabled: env.LLM_ENABLED,
+            ...(env.LLM_DEMO_EMAIL !== undefined && { demoEmail: env.LLM_DEMO_EMAIL }),
+            dailyLimit: env.LLM_DAILY_LIMIT,
+          }),
+          interpret: createLlmInterpreter(
+            options.llmClient ??
+              createGeminiClient({
+                ...(env.GEMINI_API_KEY !== undefined && { apiKey: env.GEMINI_API_KEY }),
+                ...(env.GEMINI_MODEL !== undefined && { model: env.GEMINI_MODEL }),
+                onError: (errorType) => app.log.warn({ errorType }, 'Falha ao consultar o Gemini'),
+              }),
+            financeAssistant.tools,
+          ),
+        },
+      }
+    : financeAssistant
+
+  await app.register(commandRoutes, { prefix: '/api/agent', assistant })
 
   return app
 }

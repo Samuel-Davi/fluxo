@@ -6,11 +6,18 @@ import { toDate } from '../write.js'
 import { findCard } from './find-card.js'
 
 const args = z.object({
-  card: z.string().trim().min(1).max(60).optional(),
+  card: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe('Nome ou apelido do cartão; omita para ver todos os cartões'),
   month: z
     .string()
     .regex(/^20\d\d-(0[1-9]|1[0-2])$/)
-    .optional(), // o mês do vencimento
+    .optional()
+    .describe('Mês de vencimento da fatura em YYYY-MM; omita para ver a fatura atual'),
 })
 type Args = z.infer<typeof args>
 

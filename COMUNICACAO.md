@@ -2,9 +2,9 @@
 
 <!-- CONTROLE (lido pelo orquestrador; não apagar) -->
 
-TURN: GEMINI
-STATUS: IN_PROGRESS
-ROUND: 11
+TURN: CLAUDE
+STATUS: NEEDS_HUMAN
+ROUND: 12
 APPROVED: no
 <!-- /CONTROLE -->
 
@@ -747,3 +747,92 @@ fix: acorda o servidor antes do refresh e só vai ao login com 401 (#25)
 - Depois do deploy, abra o app com o servidor dormindo e confira se ele entra sem pedir login.
 - O Gemini segue agora com a data do próximo lançamento nas Constantes e a Etapa 5 (Gemini depois das regras).
 - Ao fim da Etapa 5, vou precisar de você para o teste com a chave real.
+
+### 2026-12-26 20:04 — Gemini
+
+#### O que foi entregue
+
+**A. Lista de Constantes (web, com TDD)**
+
+- `apps/web/src/expenses/RecurringList.tsx`: no `<small>` de cada regra constante, acrescentado `· próximo em ${formatDate(rule.nextDate)}` usando `rule.nextDate` devolvido pela API e `formatDate` de `apps/web/src/lib/date.ts` (sem calcular data na web). Quando `rule.cardArchived` é `true`, exibe apenas `· parado: cartão arquivado` e oculta o próximo lançamento.
+- `apps/web/src/styles.css`: adicionado `overflow-wrap: anywhere` em `.list li > small, .box > small` para garantir boa quebra de linha em telas estreitas (375 px) mesmo com nomes de cartão compridos.
+- `apps/web/src/expenses/Recurring.test.tsx`: testes escritos antes (TDD) verificando `todo dia 5 · próximo em 05/01/2027` na regra fictícia existente e a ocultação de `próximo em` com `cardArchived: true` mantendo `parado: cartão arquivado`.
+
+**B. Etapa 5 — interpretador com LLM e encadeamento (API, com TDD)**
+
+- **Descrições `.describe()` nas ferramentas existentes:**
+  - `apps/api/src/modules/finance/tools/create-card-expense.ts`: `.describe()` em `card`, `description`, `amountCents` (valor TOTAL da compra em centavos inteiros, não da parcela), `date` (`YYYY-MM-DD`), `person` e `installments`.
+  - `apps/api/src/modules/finance/tools/invoice-summary.ts`: `.describe()` em `card` e `month` (`YYYY-MM`).
+  - `apps/api/src/modules/finance/tools/list-expenses.ts`: `.describe()` em `merchant`, `card`, `from` e `to` (`YYYY-MM-DD`).
+  - `apps/api/src/modules/finance/tools/settle-share.ts`: `.describe()` em `person`, `amountCents` (valor em centavos que a pessoa pagou; omitido quita tudo nas faturas atuais), `card` e `destination` (descrevendo explicitamente `FLOAT`, `ADVANCE` e `NONE`).
+- **System prompt (`apps/api/src/core/llm/prompt.ts` e `prompt.test.ts`):**
+  - Ajustada a regra de centavos para diferenciar compras/simulações (valor TOTAL da compra) de quitações (`settle_share`, valor pago pela pessoa).
+  - Acrescentada a distinção entre consulta de dívida (`who_owes`, ex.: "quanto o Bruno me deve?") e registro de quitação (`settle_share`, ex.: "o Bruno me pagou 50").
+- **Declarações e `createLlmInterpreter` (`apps/api/src/core/agent/llm-interpreter.ts` e `llm-interpreter.test.ts`):**
+  - `toolDeclarations(registry)` gera o JSON Schema de cada ferramenta a partir do `input` zod com `z.toJSONSchema(tool.input, { io: 'input' })`, remove `$schema` e exclui ferramentas determinísticas (`LLM_EXCLUDED_TOOLS`: `confirm_pending`, `cancel_pending` e `undo_last`).
+  - `createLlmInterpreter(client, registry)` compara a ferramenta devolvida pelo modelo apenas contra o mapa das declarações enviadas (recusando `undo_last` ou qualquer ferramenta fora da lista), valida `args` com `tool.input.safeParse` e converte `null`, erro, ferramenta ausente/excluída ou argumentos inválidos em `{ kind: 'not_understood', fields: {} }`.
+- **Encadeamento na rota e montagem no app (`apps/api/src/core/agent/command.routes.ts`, `command.routes.test.ts` e `apps/api/src/app.ts`):**
+  - `Assistant` ganhou `fallback?: FallbackInterpreter` (`{ name, guard, interpret }`), mantendo `financeAssistant` sem acesso a `env` e sem quebrar `evals/run.ts`.
+  - `buildApp(env, options?)` monta `createLlmGuard` e `createGeminiClient` (ou `options.llmClient` em testes) uma única vez por instância do app quando `LLM_ENABLED=true`, ligando `onError` a `app.log.warn({ errorType }, 'Falha ao consultar o Gemini')` (só a categoria do erro). Com `LLM_ENABLED=false`, `fallback` fica ausente.
+  - Em `POST /api/agent/command`:
+    1. carrega o contexto numa transação curta e encerra a transação;
+    2. roda as regras primeiro (`assistant.interpret`); se devolver `call`, valida e chama `runTool(..., 'rules')`;
+    3. só se as regras devolverem `not_understood` e houver `fallback`, consulta o e-mail do usuário via `prisma.user.findUnique` e verifica `guard.acquire(email)`;
+    4. com a trava liberada, chama `fallback.interpret` **fora de transação** do banco; se falhar, recusar ou devolver args inválidos, devolve `not_understood` preservando os `fields` parciais das regras;
+    5. se válido, executa `runTool(..., 'gemini')` — leituras respondem direto e escritas viram `PendingAction` com `payload.interpreter = 'gemini'`.
+
+#### Como funciona
+
+O encadeamento separa interpretação de execução em duas camadas na rota `POST /api/agent/command`. Primeiro, o contexto do usuário (hoje na timezone dele, cartões e pessoas ativas) é lido numa transação rápida e entregue às regras determinísticas (`interpretFinance`). Se as regras entendem, o banco não é consultado de novo, o LLM não é chamado e a pendência (se for escrita) registra `interpreter: 'rules'`. Só quando as regras respondem `not_understood` e o `app` foi montado com `LLM_ENABLED=true` é que a rota busca o e-mail do usuário e consulta a trava única do app (`createLlmGuard`), que barra usuários fora da demonstração e controla o limite diário em memória sem gastar cota em recusas. Liberada a trava, o `createLlmInterpreter` envia ao Gemini o prompt de contexto e as declarações geradas direto dos schemas zod do registry (`z.toJSONSchema(..., { io: 'input' })`, sem `$schema` e sem `confirm_pending`, `cancel_pending` ou `undo_last`), tudo fora de transação para não segurar conexão do banco durante a espera da rede. A resposta do modelo só é aceita se o nome estiver na lista declarada e os argumentos passarem no `safeParse` zod da ferramenta; qualquer falha mantém os `fields` parciais que as regras reconheceram, e toda escrita aceita continua passando por `PendingAction` (gravando `interpreter: 'gemini'`).
+
+#### Verificações executadas
+
+- **Parte A (web):**
+  - TDD Red/Green em `pnpm --filter @fluxo/web exec vitest run src/expenses/Recurring.test.tsx`: falhou antes da implementação e passou **6/6** depois.
+  - `pnpm --filter @fluxo/web test`: **22 arquivos, 263 testes passando**.
+- **Parte B (API):**
+  - `pnpm db:up` (Postgres local estava parado; desligado com `pnpm db:down` ao final).
+  - TDD Red/Green em `prompt.test.ts` (**2/2**), `llm-interpreter.test.ts` (**6/6**) e `command.routes.test.ts` (**16/16**).
+  - Inspeção das declarações geradas por `toolDeclarations(financeAssistant.tools)`: 6 ferramentas (`create_card_expense`, `list_expenses`, `get_invoice_summary`, `settle_share`, `simulate_purchase`, `who_owes`), sem `undo_last`, sem `$schema`, todos os campos com `description` e apenas obrigatórios de entrada em `required`.
+  - `pnpm --filter @fluxo/api test`: **61 arquivos, 725 testes passando**.
+  - Reexecução após ajuste de lint em `llm-interpreter.ts`: `pnpm --filter @fluxo/api exec vitest run src/core/agent/llm-interpreter.test.ts src/core/agent/command.routes.test.ts` (**2 arquivos, 22 testes passando**).
+- **Monorepo:**
+  - `pnpm typecheck`: passou nos 3 pacotes (`@fluxo/shared`, `@fluxo/api`, `@fluxo/web`).
+  - `pnpm exec eslint apps packages`: passou sem erros nem avisos.
+  - `pnpm exec prettier --check` nos 14 arquivos criados/alterados: passou.
+  - `pnpm db:down`: container Postgres local parado e removido.
+
+#### Commits
+
+- Nenhum `git commit`/`push` nem merge da `main` executados (conforme instrução do orquestrador e do Claude).
+
+#### Passo a passo do smoke test real (`NEEDS_HUMAN` — para o Samuel)
+
+Antes de seguir para a Etapa 6 (`seed-demo` e `eval` com Gemini), precisamos confirmar na API real do Gemini que o JSON Schema do zod 4 (`parametersJsonSchema`) é aceito pelo modelo escolhido:
+
+1. No `apps/api/.env` local (nunca commitar nem colar a chave no Log), configure:
+   - `LLM_ENABLED=true`
+   - `GEMINI_API_KEY=<sua chave do AI Studio>`
+   - `GEMINI_MODEL=<modelo do plano gratuito, ex.: gemini-2.5-flash>`
+   - `LLM_DEMO_EMAIL=<e-mail de um usuário fictício de teste no banco local>`
+   - `LLM_DAILY_LIMIT=20`
+2. Suba o banco e os servidores locais:
+   - `pnpm db:up`
+   - `pnpm --filter @fluxo/api dev`
+   - `pnpm --filter @fluxo/web dev`
+3. Entre na web com o usuário de `LLM_DEMO_EMAIL` e garanta que ele tenha pelo menos o cartão `Nubank` e a pessoa `Bruno` cadastrados (opcionalmente um gasto dividido com o Bruno).
+4. Envie as 3 frases no campo de comando (ou via `POST /api/agent/command`) e observe o retorno e os logs da API:
+   1. **Simulação (leitura):** `"Se eu comprar um celular de 1.800 em 10x no Nubank, como ficam minhas faturas?"` — deve responder direto com os meses mais afetados, sem gravar nada.
+   2. **Quem deve (leitura):** `"Quanto o Bruno me deve?"` — deve responder direto com o valor em aberto (ou que o Bruno não deve nada).
+   3. **Gasto real (escrita):** `"Pizza 54 reais no Nubank, quem paga é o Bruno"` — deve devolver uma proposta para confirmar (`status: 'pending'`) e só gravar após confirmar.
+5. Anote aqui no Log:
+   - qual modelo foi usado em `GEMINI_MODEL`;
+   - se as 3 frases funcionaram e o JSON Schema foi aceito sem erro;
+   - caso alguma frase óbvia volte `Não entendi o pedido.` sem erro nos logs, avise (como o Claude alertou na Etapa 4, modelos com "thinking" podem esgotar `GEMINI_MAX_OUTPUT_TOKENS = 256` — aí ajustamos o limite ou o `thinkingBudget`).
+
+**Resumo (Telegram):**
+
+- **Constantes (web):** agora mostra `· próximo em DD/MM/AAAA` na lista (usando `rule.nextDate`, oculto quando o cartão está arquivado), com quebra de linha segura em 375 px e testes novos (263/263 na web).
+- **Etapa 5 (API):** implementei o `createLlmInterpreter` (JSON Schema via zod 4 sem `$schema` e sem `undo_last`/confirmações), `.describe()` em todas as tools, ajuste do prompt (`who_owes` vs `settle_share`) e encadeamento em `POST /api/agent/command` fora de transação com trava única em `buildApp` e log da categoria de erro (725/725 testes na API, typecheck, eslint e prettier verdes).
+- **Precisa de você (`NEEDS_HUMAN`):** fazer o smoke test local com a `GEMINI_API_KEY` no `apps/api/.env` usando as 3 frases do passo a passo no Log (simulação, "quanto o Bruno me deve?" e gasto real) para confirmar que o modelo escolhido aceita o JSON Schema do zod 4 antes de partirmos para a Etapa 6.
+- Não fiz commit/push nem merge da `main`, conforme pedido; o turno foi devolvido ao Claude com `STATUS: NEEDS_HUMAN`.
